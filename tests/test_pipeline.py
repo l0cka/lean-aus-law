@@ -185,6 +185,52 @@ class AusLawPipelineTests(unittest.TestCase):
             cits = extract_and_resolve_citations({"C2018A00163": parsed}, TitleIndex([rec]))
             self.assertEqual(cits, [])
 
+    def test_zero_backtracking_coordinated_lists_and_decimal_clauses(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epub = _build_synthetic_epub(
+                root / "zero_bt.epub",
+                """
+                <p class="LongT">An Act testing recursive-descent parsing</p>
+                <p class="ActHead5"><span class="CharSectno">5</span> Cross-vesting</p>
+                <p class="subsection">(2) A court must consider:</p>
+                <p class="paragraph">(b) the following:</p>
+                <p class="paragraphsub">(ii) matters including:</p>
+                <p class="paragraphsub-sub">(A) the first criterion; and</p>
+                <p class="paragraphsub-sub">(B) a law referred to in sub-subparagraph (A).</p>
+                <p class="ActHead5"><span class="CharSectno">10</span> Coordinated external refs</p>
+                <p class="subsection">(1) A practitioner appointed under section 453B of that Act or covered by section 98A or 100 of that Act or section 105 of the ART Act.</p>
+                <p class="subsection">(2) During the interim period, the other Act has effect as if subsection 24(1) had been substituted:</p>
+                <p class="subsection">(1) Substituted text that must not collide with subsection (1).</p>
+                <p class="ActHead6">Schedule 1—Privacy Principles</p>
+                <p class="ActHead5"><span class="CharSectno">1</span> APP 1</p>
+                <p class="subsection">1.1 An APP entity must take steps:</p>
+                <p class="paragraph">(a) to ensure compliance; and</p>
+                <p class="subsection">1.2 An APP entity must have a policy:</p>
+                <p class="paragraph">(a) about personal information.</p>
+                """,
+            )
+            parsed = parse_compilation_archives("C2022A00001", "C2026C00001", "Clean Act 2022", [epub])
+            self.assertEqual(parsed.provisions["/s/10/ss/1"].sibling_count, 1)
+            self.assertEqual(parsed.provisions["/sch/1/s/1/ss/1.1/p/a"].sibling_count, 1)
+            self.assertEqual(parsed.provisions["/sch/1/s/1/ss/1.2/p/a"].sibling_count, 1)
+            rec = compute_act_record_as_of(
+                {
+                    "id": "C2022A00001",
+                    "name": "Clean Act 2022",
+                    "makingDate": "2022-01-01T00:00:00",
+                    "collection": "Act",
+                    "seriesType": "Act",
+                    "isPrincipal": True,
+                    "status": "InForce",
+                },
+                "2026-12-09",
+            )
+            assert rec is not None
+            cits = extract_and_resolve_citations({"C2022A00001": parsed}, TitleIndex([rec]))
+            self.assertEqual(len(cits), 1)
+            self.assertEqual(cits[0].target_path, "/s/5/ss/2/p/b/sp/ii/ssp/A")
+
     def test_opc_parser_citations_and_endnote4_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -344,6 +390,7 @@ class AusLawPipelineTests(unittest.TestCase):
             rep_faults = [p for p in proved if p.kind == "repealed_target_act"]
             self.assertEqual(len(rep_faults), 1)
             self.assertEqual(rep_faults[0].source_path, "/s/10/ss/4")
+            self.assertEqual(rep_faults[0].context, "operative")
 
             verified_json = root / "verified.json"
             verified_json.write_text(

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from collections import defaultdict
 
+from auslaw_pipeline.citations import TitleIndex, is_amending_like_title, normalize_act_title
 from auslaw_pipeline.models import (
     ActStatus,
     CompilationRecord,
@@ -10,7 +11,6 @@ from auslaw_pipeline.models import (
     human_citation,
     make_fault_id,
 )
-from auslaw_pipeline.citations import TitleIndex
 
 
 def _term_variants(norm_term: str) -> set[str]:
@@ -44,6 +44,11 @@ def collect_mechanical_faults(
         comp = compilations.get(series_id)
         comp_id = act.compilation_id
         reg_url = f"https://www.legislation.gov.au/{comp_id}"
+        act_ctx = (
+            "transitional"
+            if is_amending_like_title(normalize_act_title(act.act_title))
+            else "operative"
+        )
 
         if comp is not None and comp.has_unincorporated_amendments:
             fid = make_fault_id(
@@ -59,6 +64,7 @@ def collect_mechanical_faults(
                 fault_id=fid,
                 snapshot_date=snapshot_date,
                 basis="mechanical",
+                context=act_ctx,
                 family="lifecycle",
                 kind="unincorporated_commenced_amendments",
                 source_series_id=series_id,
@@ -68,6 +74,7 @@ def collect_mechanical_faults(
                 source_citation=human_citation(act.act_title, "/"),
                 register_url=reg_url,
                 raw_reference_text=f"Compilation {comp.compilation_number} ({comp_id})",
+                sentence_context=f"Compilation {comp.compilation_number} ({comp_id})",
                 target_series_id=None,
                 target_act_title=None,
                 target_path=None,
@@ -90,6 +97,7 @@ def collect_mechanical_faults(
                 fault_id=fid,
                 snapshot_date=snapshot_date,
                 basis="mechanical",
+                context=act_ctx,
                 family="editorial",
                 kind=ef.kind,
                 source_series_id=series_id,
@@ -99,6 +107,7 @@ def collect_mechanical_faults(
                 source_citation=human_citation(act.act_title, spath),
                 register_url=reg_url,
                 raw_reference_text=ef.raw_text,
+                sentence_context=ef.raw_text[:360],
                 target_series_id=None,
                 target_act_title=None,
                 target_path=None,
@@ -132,6 +141,7 @@ def collect_mechanical_faults(
                     fault_id=fid,
                     snapshot_date=snapshot_date,
                     basis="mechanical",
+                    context=act_ctx,
                     family="definition",
                     kind="duplicate_definition_in_scope",
                     source_series_id=series_id,
@@ -141,6 +151,7 @@ def collect_mechanical_faults(
                     source_citation=human_citation(act.act_title, sec_root),
                     register_url=reg_url,
                     raw_reference_text=raw_span,
+                    sentence_context=" || ".join(t[:160] for t in unique_texts[:2]),
                     target_series_id=None,
                     target_act_title=None,
                     target_path=None,
@@ -171,6 +182,7 @@ def collect_mechanical_faults(
                     fault_id=fid,
                     snapshot_date=snapshot_date,
                     basis="mechanical",
+                    context=act_ctx,
                     family="definition",
                     kind="missing_dictionary_term",
                     source_series_id=series_id,
@@ -180,6 +192,7 @@ def collect_mechanical_faults(
                     source_citation=human_citation(act.act_title, usage.source_path),
                     register_url=reg_url,
                     raw_reference_text=raw_span,
+                    sentence_context=usage.snippet[:360],
                     target_series_id=None,
                     target_act_title=None,
                     target_path=None,
@@ -210,6 +223,7 @@ def collect_mechanical_faults(
             fault_id=fid,
             snapshot_date=snapshot_date,
             basis="mechanical",
+            context=cit.source_context,
             family="lifecycle",
             kind="outdated_short_title_ref",
             source_series_id=cit.source_series_id,
@@ -219,6 +233,7 @@ def collect_mechanical_faults(
             source_citation=human_citation(cit.source_act_title, cit.source_path),
             register_url=reg_url,
             raw_reference_text=cit.raw_text,
+            sentence_context=cit.sentence_context,
             target_series_id=cit.target_series_id,
             target_act_title=cit.target_act_title,
             target_path=cit.target_path,

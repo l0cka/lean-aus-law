@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+from concurrent.futures import ProcessPoolExecutor
 from html.entities import name2codepoint
 from html.parser import HTMLParser
+import os
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
@@ -47,6 +49,14 @@ RE_SUBDIVISION = re.compile(r"^Subdivision\s+([A-Za-z0-9.\-]+)\b", re.IGNORECASE
 RE_CLAUSE_HEAD = re.compile(r"^Clause\s+([0-9]+[A-Za-z0-9.\-]*)\b", re.IGNORECASE)
 RE_ITEM_HEAD = re.compile(r"^(?:Item\s+)?([0-9]+[A-Za-z0-9.\-]*)\b", re.IGNORECASE)
 RE_LEADING_NUM = re.compile(r"^([0-9]+[A-Za-z0-9.\-]*)(?:\s+|$)")
+RE_DECIMAL_SUBCLAUSE = re.compile(r"^([0-9]+\.[0-9]+(?:\.[0-9]+)?)\s+")
+RE_RATE_CALC_POINT = re.compile(r"^([0-9]+[A-Za-z]*-[A-Z][0-9]+[A-Za-z]*)\s+")
+RE_MODULE_HEAD = re.compile(r"^Module\s+([A-Z][A-Za-z0-9\-]*)\b", re.IGNORECASE)
+RE_EMBEDDED_SUBST_INTRO = re.compile(
+    r"(?:had\s+been\s+substituted|were\s+substituted|substitute\s+the\s+following|"
+    r"insert\s+the\s+following|following\s+(?:section|subsection|paragraph|clause|item)s?\s+(?:is|are|had\s+been)\s+(?:inserted|substituted))[^.]{0,80}:\s*$",
+    re.IGNORECASE,
+)
 RE_PAREN_DESIGNATOR = re.compile(r"^\(([0-9A-Za-z.\-]+)\)(?:\s+|$)")
 RE_DEF_FALLBACK = re.compile(
     r'^(?:["\u201c]([^"\u201d]{1,90})["\u201d]|([A-Za-z0-9][A-Za-z0-9 \-/()\']{0,70}?))'
@@ -675,16 +685,40 @@ class _ActBuilder:
             self.current_path = upath
             return True
 
+        m_mod = RE_MODULE_HEAD.match(txt)
+        if m_mod:
+            self._pop_containers_to({SegmentKind.SCHEDULE, SegmentKind.CHAPTER, SegmentKind.PART, SegmentKind.DIVISION})
+            self.container_stack.append(Segment(SegmentKind.SUBDIVISION, f"Mod{m_mod.group(1)}"))
+            self.unit_base = None
+            self.sub_stack = []
+            cpath = format_path(tuple(self.container_stack))
+            self._register_node(cpath, heading=txt, count_duplicate=False)
+            self.current_path = cpath
+            return True
+
+        m_rc = RE_RATE_CALC_POINT.match(txt)
+        if m_rc:
+            pt_id = m_rc.group(1)
+            self.parsed.raw_heading_tokens.add(pt_id.lower())
+            self.unit_base = sch_root + (Segment(SegmentKind.SECTION, pt_id),)
+            self.sub_stack = []
+            upath = format_path(self.unit_base)
+            self._register_node(upath, heading=txt, count_duplicate=True)
+            self.current_path = upath
+            return True
+
         sec_num = block.sect_no
         m_lead = RE_LEADING_NUM.match(txt)
         if m_lead:
             lead_num = m_lead.group(1).rstrip(".")
+            self.parsed.raw_heading_tokens.add(lead_num.lower())
             if not sec_num and style in ("ActHead5", "SectHead", "Section", "Heading5"):
                 sec_num = lead_num
             elif sec_num and lead_num.startswith(sec_num + "-"):
                 sec_num = lead_num
         if sec_num:
             sec_num = sec_num.rstrip(".")
+            self.parsed.raw_heading_tokens.add(sec_num.lower())
             if self.is_constitution and not self.in_constitution_proper and not sch_root:
                 self.unit_base = (Segment(SegmentKind.CLAUSE, sec_num),)
             else:
@@ -802,6 +836,7 @@ class _ActBuilder:
         in_quoted_amendment = False
         in_penalty = False
         in_specials = False
+        in_embedded_subst = False
 
         for block in blocks:
             style = block.style
@@ -826,6 +861,7 @@ class _ActBuilder:
                 in_endnotes = True
                 in_penalty = False
                 in_specials = False
+                in_embedded_subst = False
                 low_t = txt.lower()
                 if "endnote 4" in low_t or "amendment history" in low_t or "table of amendments" in low_t:
                     in_endnote_4 = True
@@ -876,10 +912,34 @@ class _ActBuilder:
             ):
                 in_penalty = False
                 in_specials = False
+                in_embedded_subst = False
                 if self._handle_heading(block):
                     continue
 
-            if in_specials:
+            if txt:
+                m_rc_inline = RE_RATE_CALC_POINT.match(txt)
+                if m_rc_inline and style not in ("notetext", "noteToPara", "notepara"):
+                    in_penalty = False
+                    in_embedded_subst = False
+                    pt_id = m_rc_inline.group(1)
+                    self.parsed.raw_heading_tokens.add(pt_id.lower())
+                    self.unit_base = self._schedule_root() + (Segment(SegmentKind.SECTION, pt_id),)
+                    self.sub_stack = []
+                    upath = format_path(self.unit_base)
+                    self._register_node(upath, text=txt, count_duplicate=True)
+                    self.current_path = upath
+                    continue
+
+                m_dec = RE_DECIMAL_SUBCLAUSE.match(txt)
+                if m_dec and style in ("subsection", "Subsect", "BodyText", "BoxText", ""):
+                    in_penalty = False
+                    in_embedded_subst = False
+                    dec_id = m_dec.group(1)
+                    self.parsed.raw_heading_tokens.add(dec_id.lower())
+                    self._set_sub_level(SegmentKind.SUBSECTION, dec_id, txt, block.asterisk_terms)
+                    continue
+
+            if in_specials or in_embedded_subst:
                 self._append_text_to_current(txt, block.asterisk_terms)
                 continue
 
@@ -906,6 +966,8 @@ class _ActBuilder:
                     if self.unit_base is not None and not self.sub_stack:
                         self.current_path = format_path(self.unit_base)
                     self._append_text_to_current(txt, block.asterisk_terms)
+                if RE_EMBEDDED_SUBST_INTRO.search(txt):
+                    in_embedded_subst = True
                 continue
 
             if style == "Subitem" and not in_quoted_amendment:
@@ -1012,28 +1074,48 @@ def parse_compilation_archives(
     return builder.finalize()
 
 
+def _parse_worker(
+    args: tuple[str, str, str, list[str]],
+) -> tuple[str, ParsedAct]:
+    sid, cid, title, raw_paths = args
+    return sid, parse_compilation_archives(sid, cid, title, [Path(p) for p in raw_paths])
+
+
 def parse_snapshot_compilations(
     root_dir: Path,
     as_of_date: str,
     compilations: list[CompilationRecord],
+    workers: int | None = None,
 ) -> dict[str, ParsedAct]:
     docs_dir = root_dir / "data" / "snapshots" / as_of_date / "docs"
-    parsed_by_id: dict[str, ParsedAct] = {}
-    total = len(compilations)
-    for idx, comp in enumerate(compilations, start=1):
+    jobs: list[tuple[str, str, str, list[str]]] = []
+    for comp in compilations:
         ordered_docs = sorted(
             comp.documents,
             key=lambda d: (d.unique_type_number, d.volume_number),
         )
-        paths = [docs_dir / d.local_relpath for d in ordered_docs if (docs_dir / d.local_relpath).exists()]
-        if not paths:
-            continue
-        parsed_by_id[comp.series_id] = parse_compilation_archives(
-            series_id=comp.series_id,
-            compilation_id=comp.compilation_id,
-            act_title=comp.act_title,
-            archive_paths=paths,
-        )
-        if idx % 100 == 0 or idx == total:
-            print(f"[parse] {idx}/{total} compilations parsed", flush=True)
+        paths = [
+            str(docs_dir / d.local_relpath)
+            for d in ordered_docs
+            if (docs_dir / d.local_relpath).exists()
+        ]
+        if paths:
+            jobs.append((comp.series_id, comp.compilation_id, comp.act_title, paths))
+
+    parsed_by_id: dict[str, ParsedAct] = {}
+    total = len(jobs)
+    max_workers = workers if workers is not None else min(max(1, (os.cpu_count() or 2) - 1), 12)
+    if max_workers <= 1 or total < 16:
+        for idx, job in enumerate(jobs, start=1):
+            sid, pa = _parse_worker(job)
+            parsed_by_id[sid] = pa
+            if idx % 100 == 0 or idx == total:
+                print(f"[parse] {idx}/{total} compilations parsed", flush=True)
+        return parsed_by_id
+
+    with ProcessPoolExecutor(max_workers=max_workers) as pool:
+        for idx, (sid, pa) in enumerate(pool.map(_parse_worker, jobs, chunksize=8), start=1):
+            parsed_by_id[sid] = pa
+            if idx % 200 == 0 or idx == total:
+                print(f"[parse] {idx}/{total} compilations parsed", flush=True)
     return parsed_by_id

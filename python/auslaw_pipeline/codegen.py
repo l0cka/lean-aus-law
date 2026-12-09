@@ -97,6 +97,7 @@ def generate_lean_corpus_and_candidates(
     parsed_acts: dict[str, ParsedAct],
     citations: list[ResolvedCitation],
     title_index: TitleIndex,
+    only_referenced_acts: bool = False,
 ) -> tuple[list[FaultRecord], Path]:
     index_dir = root_dir / "AusLaw" / "Index"
     acts_dir = root_dir / "AusLaw" / "Acts"
@@ -123,56 +124,13 @@ def generate_lean_corpus_and_candidates(
         all_paths = sorted(set(parsed_acts[sid].provisions.keys()) | extra_paths_by_act[sid])
         path_to_idx_by_act[sid] = {p: idx for idx, p in enumerate(all_paths, start=1)}
 
-    act_items = [
-        f"{{ actIdx := {act_to_idx[rec.series_id]}, status := {LEAN_ACT_STATUS[rec.status_as_of]} }}"
-        for rec in sorted_series
-    ]
-    acts_tree_code = _render_chunked_tree("ActTree", "registerActs", act_items, chunk_size=256)
-    (index_dir / "Acts.lean").write_text(
-        "import AusLaw.Kernel.Check\n\n"
-        "set_option maxHeartbeats 4000000\n\n"
-        "namespace AusLaw.Index.Acts\n\n"
-        "open AusLaw.Kernel\n\n"
-        f"{acts_tree_code}\n"
-        "theorem register_acts_valid : isValidActTree registerActs = true :=\n"
-        "  rfl\n\n"
-        "end AusLaw.Index.Acts\n",
-        encoding="utf-8",
-    )
-
-    act_modules: list[str] = []
-    for sid in sorted(parsed_acts.keys()):
-        act = parsed_acts[sid]
-        pmap = path_to_idx_by_act[sid]
-        ordered_existing = sorted(act.provisions.keys(), key=lambda p: pmap[p])
-        prov_items = [
-            f"{{ pathIdx := {pmap[p]}, status := {LEAN_PROV_STATUS[act.provisions[p].status]}, "
-            f"siblingCount := {min(act.provisions[p].sibling_count, 65535)} }}"
-            for p in ordered_existing
-        ]
-        prov_tree_code = _render_chunked_tree("ProvTree", "provs", prov_items, chunk_size=256)
-        mod_name = f"AusLaw.Acts.{sid}"
-        act_modules.append(mod_name)
-        (acts_dir / f"{sid}.lean").write_text(
-            "import AusLaw.Kernel.Check\n\n"
-            "set_option maxHeartbeats 4000000\n\n"
-            f"namespace {mod_name}\n\n"
-            "open AusLaw.Kernel\n\n"
-            f"{prov_tree_code}\n"
-            "theorem provs_valid : isValidProvTree provs = true :=\n"
-            "  rfl\n\n"
-            f"end {mod_name}\n",
-            encoding="utf-8",
-        )
-
     candidate_faults: dict[str, tuple[FaultRecord, str, set[str]]] = {}
     ref_seq = 0
 
     for sid in sorted(parsed_acts.keys()):
         act = parsed_acts[sid]
-        act_is_amending = is_amending_like_title(normalize_act_title(act.act_title)) or (
-            "reform act" in normalize_act_title(act.act_title)
-        )
+        act_is_amending = is_amending_like_title(normalize_act_title(act.act_title))
+        act_ctx = "transitional" if act_is_amending else "operative"
         pmap = path_to_idx_by_act[sid]
         reg_url = f"https://www.legislation.gov.au/{act.compilation_id}"
         for pkey in sorted(act.provisions.keys()):
@@ -206,6 +164,7 @@ def generate_lean_corpus_and_candidates(
                     fault_id=fid,
                     snapshot_date=snapshot_date,
                     basis="proved",
+                    context=act_ctx,
                     family="structure",
                     kind="duplicate_sibling_number",
                     source_series_id=sid,
@@ -215,6 +174,7 @@ def generate_lean_corpus_and_candidates(
                     source_citation=human_citation(act.act_title, pkey),
                     register_url=reg_url,
                     raw_reference_text=raw_span[:240],
+                    sentence_context=pnode.text[:360],
                     target_series_id=sid,
                     target_act_title=act.act_title,
                     target_path=pkey,
@@ -272,6 +232,7 @@ def generate_lean_corpus_and_candidates(
                 fault_id=fid,
                 snapshot_date=snapshot_date,
                 basis="proved",
+                context=cit.source_context,
                 family="cross_reference",
                 kind="repealed_target_act",
                 source_series_id=sid,
@@ -281,6 +242,7 @@ def generate_lean_corpus_and_candidates(
                 source_citation=human_citation(cit.source_act_title, cit.source_path),
                 register_url=reg_url,
                 raw_reference_text=cit.raw_text,
+                sentence_context=cit.sentence_context,
                 target_series_id=tsid,
                 target_act_title=target_meta.name,
                 target_path=cit.target_path,
@@ -348,6 +310,7 @@ def generate_lean_corpus_and_candidates(
             fault_id=fid,
             snapshot_date=snapshot_date,
             basis="proved",
+            context=cit.source_context,
             family="cross_reference",
             kind=kind,
             source_series_id=sid,
@@ -357,6 +320,7 @@ def generate_lean_corpus_and_candidates(
             source_citation=human_citation(cit.source_act_title, cit.source_path),
             register_url=reg_url,
             raw_reference_text=cit.raw_text,
+            sentence_context=cit.sentence_context,
             target_series_id=tsid,
             target_act_title=target_parsed.act_title,
             target_path=cit.target_path,
@@ -364,6 +328,76 @@ def generate_lean_corpus_and_candidates(
             lean_theorem=full_thm,
         )
         candidate_faults[fid] = (frec, lean_decl, {f"AusLaw.Acts.{tsid}"})
+
+    referenced_act_sids: set[str] = set()
+    for _, _, deps in candidate_faults.values():
+        for dep in deps:
+            if dep.startswith("AusLaw.Acts."):
+                referenced_act_sids.add(dep.split(".", 2)[2])
+
+    act_sids_to_emit = (
+        sorted(referenced_act_sids)
+        if only_referenced_acts
+        else sorted(parsed_acts.keys())
+    )
+
+    referenced_index_sids = {
+        frec.target_series_id
+        for frec, _, _ in candidate_faults.values()
+        if frec.kind == "repealed_target_act" and frec.target_series_id
+    }
+    if only_referenced_acts and len(sorted_series) > 20000:
+        index_series = [
+            rec
+            for rec in sorted_series
+            if rec.series_id in referenced_index_sids
+            or rec.collection in ("Act", "Constitution")
+            or rec.series_id in referenced_act_sids
+        ]
+    else:
+        index_series = sorted_series
+
+    act_items = [
+        f"{{ actIdx := {act_to_idx[rec.series_id]}, status := {LEAN_ACT_STATUS[rec.status_as_of]} }}"
+        for rec in index_series
+    ]
+    acts_tree_code = _render_chunked_tree("ActTree", "registerActs", act_items, chunk_size=256)
+    (index_dir / "Acts.lean").write_text(
+        "import AusLaw.Kernel.Check\n\n"
+        "set_option maxHeartbeats 8000000\n\n"
+        "namespace AusLaw.Index.Acts\n\n"
+        "open AusLaw.Kernel\n\n"
+        f"{acts_tree_code}\n"
+        "theorem register_acts_valid : isValidActTree registerActs = true :=\n"
+        "  rfl\n\n"
+        "end AusLaw.Index.Acts\n",
+        encoding="utf-8",
+    )
+
+    act_modules: list[str] = []
+    for sid in act_sids_to_emit:
+        act = parsed_acts[sid]
+        pmap = path_to_idx_by_act[sid]
+        ordered_existing = sorted(act.provisions.keys(), key=lambda p: pmap[p])
+        prov_items = [
+            f"{{ pathIdx := {pmap[p]}, status := {LEAN_PROV_STATUS[act.provisions[p].status]}, "
+            f"siblingCount := {min(act.provisions[p].sibling_count, 65535)} }}"
+            for p in ordered_existing
+        ]
+        prov_tree_code = _render_chunked_tree("ProvTree", "provs", prov_items, chunk_size=256)
+        mod_name = f"AusLaw.Acts.{sid}"
+        act_modules.append(mod_name)
+        (acts_dir / f"{sid}.lean").write_text(
+            "import AusLaw.Kernel.Check\n\n"
+            "set_option maxHeartbeats 8000000\n\n"
+            f"namespace {mod_name}\n\n"
+            "open AusLaw.Kernel\n\n"
+            f"{prov_tree_code}\n"
+            "theorem provs_valid : isValidProvTree provs = true :=\n"
+            "  rfl\n\n"
+            f"end {mod_name}\n",
+            encoding="utf-8",
+        )
 
     by_source_act: dict[str, list[tuple[str, str, set[str]]]] = {}
     for fid in sorted(candidate_faults.keys()):
@@ -383,7 +417,7 @@ def generate_lean_corpus_and_candidates(
         proof_modules.append(pmod)
         (proofs_dir / f"{sid}.lean").write_text(
             f"{import_block}\n\n"
-            "set_option maxHeartbeats 4000000\n\n"
+            "set_option maxHeartbeats 8000000\n\n"
             f"namespace {pmod}\n\n"
             "open AusLaw.Kernel\n\n"
             + "\n".join(body_decls)
@@ -401,12 +435,15 @@ def generate_lean_corpus_and_candidates(
     snap_dir.mkdir(parents=True, exist_ok=True)
     symbols_payload: dict[str, Any] = {
         "snapshot_date": snapshot_date,
-        "act_to_idx": act_to_idx,
-        "path_count_by_act": {sid: len(pm) for sid, pm in path_to_idx_by_act.items()},
+        "indexed_series_in_lean": len(index_series),
+        "emitted_act_modules": len(act_modules),
+        "emitted_proof_modules": len(proof_modules),
         "candidate_proved_count": len(candidate_faults),
     }
-    symbols_path = snap_dir / "symbols_summary.json"
-    symbols_path.write_text(json.dumps(symbols_payload, indent=2), encoding="utf-8")
+    (snap_dir / "symbols_summary.json").write_text(
+        json.dumps(symbols_payload, indent=2),
+        encoding="utf-8",
+    )
 
     ordered_candidates = [candidate_faults[k][0] for k in sorted(candidate_faults.keys())]
     cand_path = snap_dir / "proved_candidates.json"

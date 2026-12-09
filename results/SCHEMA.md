@@ -17,6 +17,7 @@ All files in `results/` correspond to a single deterministic Federal Register of
 | `fault_id` | `string` | No | Deterministic identifier (`auslaw-<basis>-<12-hex-sha256>`). |
 | `snapshot_date` | `string` | No | ISO-8601 date (`YYYY-MM-DD`) of the Register snapshot. |
 | `basis` | `string` | No | `"proved"` or `"mechanical"`. |
+| `context` | `string` | No | `"operative"` (live substantive provision) or `"transitional"` (transitional/consequential/saving Act, Part, Schedule, or historical framing clause). |
 | `family` | `string` | No | `"cross_reference"`, `"structure"`, `"editorial"`, `"lifecycle"`, or `"definition"`. |
 | `kind` | `string` | No | Specific defect code (see table below). |
 | `source_series_id` | `string` | No | Federal Register Title ID of the Act containing the fault (e.g. `"C2004A00818"`). |
@@ -26,6 +27,7 @@ All files in `results/` correspond to a single deterministic Federal Register of
 | `source_citation` | `string` | No | Human-readable Australian legal citation. |
 | `register_url` | `string` | No | Direct `https://www.legislation.gov.au/<compilation_id>` link to the pinned compilation. |
 | `raw_reference_text` | `string` | No | Verbatim statutory span or Endnote entry evidencing the defect. |
+| `sentence_context` | `string` | No | Enclosing statutory sentence (up to 360 chars) for direct prose verification. |
 | `target_series_id` | `string` | Yes | Resolved target Federal Register Title ID (for cross-reference faults). |
 | `target_act_title` | `string` | Yes | Resolved target Act/Instrument title. |
 | `target_path` | `string` | Yes | Resolved canonical target provision path (e.g. `"/s/19BA"`). |

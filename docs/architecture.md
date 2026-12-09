@@ -37,18 +37,16 @@ OPC generates `.epub` XHTML 1.1 (`OEBPS/document_*/document_*.html`) directly fr
 
 ## 3. Australian Statutory Citation Resolution
 
-`auslaw_pipeline.citations` implements deterministic Commonwealth drafting patterns and *Acts Interpretation Act 1901* relative scoping:
+`auslaw_pipeline.citations` uses a zero-backtracking lexer (`tokenize_sentence`), a deterministic recursive-descent coordinated-designator parser, and a word-trie `TitleIndex.match_tokens` implementing Commonwealth drafting conventions and *Acts Interpretation Act 1901* relative scoping:
 
-1. **Exclusions against false positives**:
-   - Strips or masks quoted amendment payloads (`"..."` / `\u201c...\u201d`), legislative history notes, references to State/Territory/Imperial/foreign Acts, generic references (`"another Act"`, `"any Act"`, `"an Act"`), and self-defining `"for the purposes of"` forward placeholders where appropriate.
-2. **External target binding**:
-   - Citations with explicit trailing `"of the <Title Year>"` or `"of the Constitution"` bind to the target series in the Snapshot Tombstone Index (matching current `name` or `nameHistory`).
-   - Citations with `"of this Act"` escape any enclosing Schedule root back to the body root `/` of the current Act.
-3. **Relative internal resolution**:
-   - `"subsection (2)"` inside `/s/45/...` -> `/s/45/ss/2` (or `/sch/2/s/18/ss/2` when inside `/sch/2/s/18/...`).
-   - `"paragraph (a)"` inside `/s/45/ss/2/...` -> `/s/45/ss/2/p/a`, whereas `"paragraph (1)(a)"` inside `/s/45/ss/2/...` -> `/s/45/ss/1/p/a`, and `"paragraph 45(1)(a)"` -> `/s/45/ss/1/p/a`.
-   - `"subparagraph (ii)"` inside `.../p/b/...` -> `.../p/b/sp/ii`, whereas `"subparagraph (1)(b)(ii)"` inside `/s/45/...` -> `/s/45/ss/1/p/b/sp/ii`.
-   - `"section 18"` inside `/sch/2/ch/1/...` resolves within `/sch/2/s/18` if `/sch/2` is a section-numbered Schedule code, falling back to body `/s/18` when the Schedule uses clauses/items.
+1. **Zero-backtracking tokenization & coordinated lists**:
+   - Designators (`453B`, `105`, `353-1`, `(1)(a)(ii)`) and multi-word units (`sub-subparagraph`) are lexed as indivisible tokens so negative lookahead backtracking cannot truncate `453B` to `453` or match `subparagraph` inside `sub-subparagraph`.
+   - Coordinated lists (`section 98A or 100 of that Act`, `paragraphs (1)(a) and (b)`) parse as a single coordinate sequence so trailing qualifiers (`of that Act`, `of the <Title>`) attach uniformly to every item.
+2. **External target binding & context tagging**:
+   - Trailing `"of the <Title>"` phrases match against the Federal Register word trie (current `name`, `nameHistory`, and built-in aliases for `Constitution`, `Criminal Code`, and `Australian Consumer Law`). Unknown external statute phrases (`of the ART Act`, `of that Act`) are consumed and excluded rather than falling back to internal resolution.
+   - Every resolved citation is classified as `context = "operative"` or `context = "transitional"` based on source Act title, enclosing Part/Division/Schedule/section headings, and historical framing verbs (`established by`, `appointed under`, `old Act`, `immediately before`, `continues in existence`).
+3. **Raw-EPUB falsification gate**:
+   - Before emitting a missing-section fault, `reconcile_target_path` checks `target_act.raw_heading_tokens` extracted directly from non-Endnote body blocks. Any match is recorded to `parser_coverage_gaps.json` and excluded from `results/proved.*`.
 
 ## 4. Per-Act Sharded Lean 4 Proof Architecture (`AusLaw.Kernel`)
 

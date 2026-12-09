@@ -118,10 +118,18 @@ def export_verified_results(
 
     proved_by_kind = Counter(r["kind"] for r in proved_rows)
     proved_by_family = Counter(r["family"] for r in proved_rows)
+    proved_by_context = Counter(r["context"] for r in proved_rows)
+    proved_operative_by_kind = Counter(r["kind"] for r in proved_rows if r["context"] == "operative")
+    proved_transitional_by_kind = Counter(
+        r["kind"] for r in proved_rows if r["context"] == "transitional"
+    )
     mech_by_kind = Counter(r["kind"] for r in mech_rows)
     mech_by_family = Counter(r["family"] for r in mech_rows)
+    mech_by_context = Counter(r["context"] for r in mech_rows)
     top_proved_acts = Counter(
-        f"{r['source_act_title']} ({r['source_series_id']})" for r in proved_rows
+        f"{r['source_act_title']} ({r['source_series_id']})"
+        for r in proved_rows
+        if r["context"] == "operative"
     ).most_common(25)
     top_mech_acts = Counter(
         f"{r['source_act_title']} ({r['source_series_id']})" for r in mech_rows
@@ -139,7 +147,13 @@ def export_verified_results(
         "totals": {
             "all_faults": counts_verified["proved"] + counts_verified["mechanical"],
             "proved": counts_verified["proved"],
+            "proved_operative": proved_by_context.get("operative", 0),
+            "proved_transitional": proved_by_context.get("transitional", 0),
             "mechanical": counts_verified["mechanical"],
+        },
+        "by_context": {
+            "proved": dict(sorted(proved_by_context.items())),
+            "mechanical": dict(sorted(mech_by_context.items())),
         },
         "by_family": {
             "proved": dict(sorted(proved_by_family.items())),
@@ -147,9 +161,11 @@ def export_verified_results(
         },
         "by_kind": {
             "proved": dict(sorted(proved_by_kind.items())),
+            "proved_operative": dict(sorted(proved_operative_by_kind.items())),
+            "proved_transitional": dict(sorted(proved_transitional_by_kind.items())),
             "mechanical": dict(sorted(mech_by_kind.items())),
         },
-        "top_acts_by_proved_faults": [
+        "top_acts_by_operative_proved_faults": [
             {"act": act_label, "count": cnt} for act_label, cnt in top_proved_acts
         ],
         "top_acts_by_mechanical_faults": [

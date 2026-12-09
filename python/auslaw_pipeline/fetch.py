@@ -328,6 +328,7 @@ class RegisterClient:
     def fetch_paged_titles(self, odata_filter: str, page_size: int = 100) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
         skip = 0
+        page_num = 0
         encoded_filter = urllib.parse.quote(odata_filter, safe="()'=")
         while True:
             url = (
@@ -341,6 +342,9 @@ class RegisterClient:
             if not batch:
                 break
             results.extend(batch)
+            page_num += 1
+            if page_num % 50 == 0:
+                print(f"[fetch] paged {len(results)} titles ({odata_filter})", flush=True)
             if len(batch) < page_size:
                 break
             skip += len(batch)
@@ -483,6 +487,7 @@ def harvest_snapshot(
     as_of_date: str,
     min_interval_sec: float = 0.45,
     include_sr_tombstones: bool = True,
+    include_legislative_instruments: bool = False,
     limit_acts: int | None = None,
 ) -> Path:
     cache_dir = root_dir / "data" / "raw"
@@ -494,25 +499,31 @@ def harvest_snapshot(
     client = RegisterClient(cache_dir=cache_dir, min_interval_sec=min_interval_sec)
     try:
         raw_titles: dict[str, dict[str, Any]] = {}
-        for t in client.lookup_title_by_exact_name("Commonwealth of Australia Constitution Act"):
-            tid = _pick(t, "id", "Id")
-            if tid:
-                raw_titles[str(tid)] = t
+        if include_legislative_instruments:
+            for t in client.fetch_paged_titles("isPrincipal eq true", page_size=100):
+                tid = _pick(t, "id", "Id")
+                if tid:
+                    raw_titles[str(tid)] = t
+        else:
+            for t in client.lookup_title_by_exact_name("Commonwealth of Australia Constitution Act"):
+                tid = _pick(t, "id", "Id")
+                if tid:
+                    raw_titles[str(tid)] = t
 
-        for t in client.fetch_paged_titles("isPrincipal eq true and seriesType eq 'Act'", page_size=100):
-            tid = _pick(t, "id", "Id")
-            if tid:
-                raw_titles[str(tid)] = t
+            for t in client.fetch_paged_titles("isPrincipal eq true and seriesType eq 'Act'", page_size=100):
+                tid = _pick(t, "id", "Id")
+                if tid:
+                    raw_titles[str(tid)] = t
 
-        if include_sr_tombstones:
-            for sr_type in ("SR", "SLI"):
-                for t in client.fetch_paged_titles(
-                    f"isPrincipal eq true and seriesType eq '{sr_type}'",
-                    page_size=100,
-                ):
-                    tid = _pick(t, "id", "Id")
-                    if tid and str(tid) not in raw_titles:
-                        raw_titles[str(tid)] = t
+            if include_sr_tombstones:
+                for sr_type in ("SR", "SLI"):
+                    for t in client.fetch_paged_titles(
+                        f"isPrincipal eq true and seriesType eq '{sr_type}'",
+                        page_size=100,
+                    ):
+                        tid = _pick(t, "id", "Id")
+                        if tid and str(tid) not in raw_titles:
+                            raw_titles[str(tid)] = t
 
         acts_by_id: dict[str, ActRecord] = {}
         for tid in sorted(raw_titles.keys()):
@@ -520,22 +531,37 @@ def harvest_snapshot(
             if rec is not None:
                 acts_by_id[rec.series_id] = rec
 
-        in_force_principal_acts = [
+        target_collections = (
+            {"Act", "Constitution", "LegislativeInstrument"}
+            if include_legislative_instruments
+            else {"Act", "Constitution"}
+        )
+        in_force_targets = [
             rec
             for rec in acts_by_id.values()
             if rec.is_principal
             and rec.status_as_of == ActStatus.IN_FORCE
-            and (rec.collection in ("Act", "Constitution") or rec.series_type == "Act")
+            and (rec.collection in target_collections or rec.series_type == "Act")
         ]
-        in_force_principal_acts.sort(key=lambda r: r.series_id)
+        in_force_targets.sort(key=lambda r: r.series_id)
         if limit_acts is not None:
-            in_force_principal_acts = in_force_principal_acts[:limit_acts]
+            in_force_targets = in_force_targets[:limit_acts]
 
         compilations: list[CompilationRecord] = []
         skipped_no_doc: list[str] = []
-        total = len(in_force_principal_acts)
-        for idx, act in enumerate(in_force_principal_acts, start=1):
-            ver = client.fetch_version_as_of(act.series_id, as_of_date)
+        total = len(in_force_targets)
+        print(
+            f"[fetch] indexed={len(acts_by_id)} in_force_targets={total} "
+            f"(include_li={include_legislative_instruments})",
+            flush=True,
+        )
+        for idx, act in enumerate(in_force_targets, start=1):
+            try:
+                ver = client.fetch_version_as_of(act.series_id, as_of_date)
+            except Exception as exc:
+                print(f"[fetch] warn version error on {act.series_id}: {exc}", flush=True)
+                skipped_no_doc.append(act.series_id)
+                continue
             if not ver:
                 skipped_no_doc.append(act.series_id)
                 continue
@@ -549,7 +575,11 @@ def harvest_snapshot(
             chosen_docs = select_primary_documents(docs_raw, as_of_date)
             downloaded: list[CompilationDoc] = []
             for cdoc in chosen_docs:
-                dl = client.download_document(act.series_id, comp_id, cdoc, docs_dir)
+                try:
+                    dl = client.download_document(act.series_id, comp_id, cdoc, docs_dir)
+                except Exception as exc:
+                    print(f"[fetch] warn doc error on {act.series_id}: {exc}", flush=True)
+                    dl = None
                 if dl is not None:
                     downloaded.append(dl)
             if not downloaded:
@@ -566,13 +596,18 @@ def harvest_snapshot(
                     documents=tuple(downloaded),
                 )
             )
-            if idx % 50 == 0 or idx == total:
-                print(f"[fetch] {idx}/{total} in-force Principal Acts downloaded", flush=True)
+            if idx % 100 == 0 or idx == total:
+                print(
+                    f"[fetch] {idx}/{total} in-force compilations downloaded "
+                    f"(ok={len(compilations)} skipped={len(skipped_no_doc)})",
+                    flush=True,
+                )
 
         manifest = {
             "snapshot_date": as_of_date,
+            "include_legislative_instruments": include_legislative_instruments,
             "indexed_series_count": len(acts_by_id),
-            "in_force_principal_act_count": len(in_force_principal_acts),
+            "in_force_target_count": len(in_force_targets),
             "downloaded_compilation_count": len(compilations),
             "skipped_series_ids": skipped_no_doc,
             "series_index": [acts_by_id[k].to_dict() for k in sorted(acts_by_id.keys())],

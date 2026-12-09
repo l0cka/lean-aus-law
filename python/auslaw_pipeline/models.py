@@ -209,6 +209,7 @@ class ParsedAct:
     endnote_findings: list[EndnoteFinding] = field(default_factory=list)
     has_dictionary: bool = False
     schedule_uses_sections: set[str] = field(default_factory=set)
+    raw_heading_tokens: set[str] = field(default_factory=set)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -221,6 +222,7 @@ class ParsedAct:
             "endnote_findings": [asdict(e) for e in self.endnote_findings],
             "has_dictionary": self.has_dictionary,
             "schedule_uses_sections": sorted(self.schedule_uses_sections),
+            "raw_heading_tokens": sorted(self.raw_heading_tokens),
         }
 
     @classmethod
@@ -235,6 +237,7 @@ class ParsedAct:
             endnote_findings=[EndnoteFinding(**e) for e in raw.get("endnote_findings", ())],
             has_dictionary=bool(raw.get("has_dictionary", False)),
             schedule_uses_sections=set(raw.get("schedule_uses_sections", ())),
+            raw_heading_tokens=set(raw.get("raw_heading_tokens", ())),
         )
 
 
@@ -244,7 +247,9 @@ class ResolvedCitation:
     source_compilation_id: str
     source_act_title: str
     source_path: str
+    source_context: str
     raw_text: str
+    sentence_context: str
     target_series_id: str
     target_act_title: str
     target_path: str | None
@@ -256,6 +261,7 @@ SCHEMA_COLUMNS: tuple[str, ...] = (
     "fault_id",
     "snapshot_date",
     "basis",
+    "context",
     "family",
     "kind",
     "source_series_id",
@@ -265,6 +271,7 @@ SCHEMA_COLUMNS: tuple[str, ...] = (
     "source_citation",
     "register_url",
     "raw_reference_text",
+    "sentence_context",
     "target_series_id",
     "target_act_title",
     "target_path",
@@ -303,6 +310,7 @@ class FaultRecord:
     fault_id: str
     snapshot_date: str
     basis: str
+    context: str
     family: str
     kind: str
     source_series_id: str
@@ -312,6 +320,7 @@ class FaultRecord:
     source_citation: str
     register_url: str
     raw_reference_text: str
+    sentence_context: str
     target_series_id: str | None
     target_act_title: str | None
     target_path: str | None

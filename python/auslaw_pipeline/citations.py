@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from dataclasses import dataclass
 import re
 
 from auslaw_pipeline.models import (
@@ -16,13 +17,61 @@ from auslaw_pipeline.models import (
 AMENDING_TITLE_RE = re.compile(
     r"\b(?:"
     r"amendments?|"
-    r"repeal|"
+    r"repeals?|"
     r"statute\s+law\s+revision|"
     r"consequential|"
     r"transitional|"
     r"validation|"
     r"restructuring|"
-    r"omnibus"
+    r"omnibus|"
+    r"abolition|"
+    r"reform\s+act"
+    r")\b",
+    re.IGNORECASE,
+)
+
+TRANSITIONAL_HEADING_RE = re.compile(
+    r"\b(?:"
+    r"transitional|"
+    r"saving(?:s)?|"
+    r"application\s+(?:and\s+transitional|provisions?)|"
+    r"consequential|"
+    r"repeal(?:s|ed)?|"
+    r"old\s+act|"
+    r"former\s+|"
+    r"pre[-\s]?commencement|"
+    r"historical|"
+    r"interim\s+period"
+    r")\b",
+    re.IGNORECASE,
+)
+
+HISTORICAL_SENTENCE_RE = re.compile(
+    r"\b(?:"
+    r"repeal(?:ed|s|ing)?|"
+    r"ceas(?:ed|es|ing)\s+to\s+be\s+in\s+force|"
+    r"former(?:ly)?|"
+    r"prior\s+to|"
+    r"immediately\s+before|"
+    r"just\s+before|"
+    r"before\s+the\s+(?:commencement|repeal|start|transfer|transition|date)|"
+    r"as\s+in\s+force\s+(?:on|at|before|immediately|prior)|"
+    r"(?:was|were)\s+in\s+force|"
+    r"had\s+not\s+been\s+(?:repealed|enacted|amended|omitted)|"
+    r"were\s+still\s+in\s+force|"
+    r"continu(?:es?|ed|ing)\s+(?:in\s+force|in\s+existence|to\s+apply|to\s+be|to\s+have)|"
+    r"remains?\s+valid|"
+    r"established\s+by|"
+    r"appointed\s+(?:to\s+act\s+)?(?:as\s+[^.;]{1,50}\s+)?under|"
+    r"made\s+before|"
+    r"old\s+(?:act|vea|law|code|scheme)|"
+    r"commencing\s+date|"
+    r"amended\s+by|"
+    r"enacted\s+by|"
+    r"inserted\s+by|"
+    r"substituted\s+by|"
+    r"omitted\s+by|"
+    r"as\s+if\s+"
     r")\b",
     re.IGNORECASE,
 )
@@ -52,104 +101,147 @@ NON_CTH_MARKERS: tuple[str, ...] = (
     "of that state",
     "of that territory",
     "of the united kingdom",
+    "of a foreign country",
 )
 
-HISTORICAL_CONTEXT_RE = re.compile(
-    r"\b(?:"
-    r"repeal(?:ed|s|ing)?|"
-    r"ceas(?:ed|es|ing)\s+to\s+be\s+in\s+force|"
-    r"former(?:ly)?|"
-    r"prior\s+to|"
-    r"immediately\s+before|"
-    r"as\s+in\s+force\s+(?:on|at|before|immediately)|"
-    r"had\s+not\s+been\s+(?:repealed|enacted|amended)|"
-    r"were\s+still\s+in\s+force|"
-    r"continued?\s+(?:in\s+force|to\s+apply)|"
-    r"despite\s+its\s+repeal|"
-    r"amended\s+by|"
-    r"enacted\s+by|"
-    r"inserted\s+by|"
-    r"substituted\s+by|"
-    r"omitted\s+by|"
-    r"as\s+if\s+"
-    r")\b",
+QUOTED_SPAN_RE = re.compile(r'(?:"[^"]{1,800}"|\u201c[^\u201d]{1,800}\u201d)')
+SENTENCE_SPLIT_RE = re.compile(r"(?<=[.;])\s+")
+
+EXTERNAL_DOC_WORDS: frozenset[str] = frozenset(
+    {
+        "act",
+        "acts",
+        "regulation",
+        "regulations",
+        "rule",
+        "rules",
+        "code",
+        "codes",
+        "instrument",
+        "instruments",
+        "determination",
+        "determinations",
+        "order",
+        "orders",
+        "standard",
+        "standards",
+        "agreement",
+        "convention",
+        "treaty",
+        "protocol",
+        "charter",
+        "ordinance",
+        "scheme",
+        "bill",
+        "law",
+        "vea",
+        "itaa",
+        "constitution",
+    }
+)
+
+UNIT_CANONICAL: dict[str, str] = {
+    "section": "section",
+    "sections": "section",
+    "subsection": "subsection",
+    "subsections": "subsection",
+    "paragraph": "paragraph",
+    "paragraphs": "paragraph",
+    "subparagraph": "subparagraph",
+    "subparagraphs": "subparagraph",
+    "sub-subparagraph": "subsubparagraph",
+    "sub-subparagraphs": "subsubparagraph",
+    "clause": "clause",
+    "clauses": "clause",
+    "subclause": "subclause",
+    "subclauses": "subclause",
+    "sub-subclause": "subsubclause",
+    "sub-subclauses": "subsubclause",
+    "schedule": "schedule",
+    "schedules": "schedule",
+    "regulation": "other_unit",
+    "regulations": "other_unit",
+    "subregulation": "other_unit",
+    "subregulations": "other_unit",
+    "rule": "other_unit",
+    "rules": "other_unit",
+    "subrule": "other_unit",
+    "subrules": "other_unit",
+    "item": "other_unit",
+    "items": "other_unit",
+    "subitem": "other_unit",
+    "subitems": "other_unit",
+    "article": "other_unit",
+    "articles": "other_unit",
+    "part": "container",
+    "parts": "container",
+    "division": "container",
+    "divisions": "container",
+    "subdivision": "container",
+    "subdivisions": "container",
+    "chapter": "container",
+    "chapters": "container",
+    "module": "container",
+    "step": "other_unit",
+}
+
+TOKEN_RE = re.compile(
+    r"(?P<PARENS>\([0-9A-Za-z.\-]+\))"
+    r"|(?P<UNIT_MULTI>\bsub-(?:subparagraphs?|subclauses?)\b)"
+    r"|(?P<NUM_DESIG>\b[0-9]+[A-Za-z0-9.\-]*)"
+    r"|(?P<WORD>\b[A-Za-z][A-Za-z0-9'\u2019\-]*)"
+    r"|(?P<PUNCT>[,;:.()/\-\u2013\u2014])",
     re.IGNORECASE,
 )
 
-QUOTED_SPAN_RE = re.compile(r'(?:"[^"]{1,600}"|\u201c[^\u201d]{1,600}\u201d)')
 
-SENTENCE_SPLIT_RE = re.compile(r"(?<=[.;:])\s+")
+@dataclass(frozen=True, slots=True)
+class Token:
+    kind: str
+    text: str
+    low: str
+    start: int
+    end: int
 
-EXTERNAL_DOC_HINT_RE = re.compile(
-    r"\b(?:"
-    r"Act\s+(?:18|19|20)[0-9]{2}|"
-    r"Regulations?\s+(?:19|20)[0-9]{2}|"
-    r"Rules?\s+(?:19|20)[0-9]{2}|"
-    r"GST\s+Act|Corporations\s+Act|Social\s+Security\s+Act|"
-    r"Income\s+Tax\s+Assessment\s+Act|Taxation\s+Administration\s+Act|"
-    r"ITAA\s+19(?:36|97)|Family\s+Assistance\s+(?:Administration\s+)?Act|"
-    r"Bankruptcy\s+Act|Fair\s+Work\s+Act|ASIC\s+Act|Privacy\s+Act|"
-    r"Veterans'\s+Entitlements\s+Act|Aged\s+Care\s+Act|"
-    r"Constitution|"
-    r"Criminal\s+Code|"
-    r"Australian\s+Consumer\s+Law|"
-    r"Agreement|Convention|Treaty|Protocol|Charter|Ordinance|Standard|Code\s+of"
-    r")\b"
-)
 
-EXTERNAL_PROVISION_REF_RE = re.compile(
-    r"\b(section|subsection|paragraph|subparagraph|clause|subclause|Schedule)\s+"
-    r"([0-9]+[A-Za-z0-9.\-]*(?:\([0-9A-Za-z.\-]+\)){0,4})(?!\()"
-    r"(?:\s+(?:of|in)\s+Schedule\s+([0-9]+[A-Za-z0-9.\-]*))?"
-    r"\s+(?:of|to)\s+the\s+"
-    r"([A-Z][A-Za-z0-9 ,()'\-\u2019]{1,110}?\s+"
-    r"(?:Act(?:\s+\(No\.\s*[0-9]+\))?\s+(?:18|19|20)[0-9]{2}"
-    r"|Regulations\s+(?:19|20)[0-9]{2}"
-    r"|Rules\s+(?:19|20)[0-9]{2})"
-    r"|Constitution\b"
-    r"|Criminal\s+Code\b"
-    r"|Australian\s+Consumer\s+Law\b)"
-)
+@dataclass(frozen=True, slots=True)
+class ParsedDesig:
+    base: str | None
+    parens: tuple[str, ...]
+    start: int
+    end: int
 
-STANDALONE_ACT_REF_RE = re.compile(
-    r"\b(?:under|within\s+the\s+meaning\s+of|in\s+accordance\s+with|pursuant\s+to|see)\s+the\s+"
-    r"([A-Z][A-Za-z0-9 ,()'\-\u2019]{2,110}?\s+"
-    r"(?:Act(?:\s+\(No\.\s*[0-9]+\))?\s+(?:18|19|20)[0-9]{2}"
-    r"|Regulations\s+(?:19|20)[0-9]{2}))"
-)
 
-EXPLICIT_INTERNAL_RE = re.compile(
-    r"\b(section|subsection|paragraph|subparagraph)\s+"
-    r"([0-9]+[A-Za-z0-9.\-]*(?:\([0-9A-Za-z.\-]+\)){0,4})(?!\()"
-    r"(?:\s+(?:of|in)\s+(this\s+Act|Schedule\s+[0-9]+[A-Za-z0-9.\-]*))?"
-    r"(?!\s*(?:of|to|in)\s+(?:the\b|that\b|an?\b|any\b|another\b|such\b|each\b|either\b|Part\b|Division\b|Schedule\b))"
-    r"(?!\s*[-–—]\s*[0-9])"
-)
-
-SCHEDULE_CLAUSE_INTERNAL_RE = re.compile(
-    r"\b(clause|subclause|section)\s+"
-    r"([0-9]+[A-Za-z0-9.\-]*(?:\([0-9A-Za-z.\-]+\)){0,3})"
-    r"\s+of\s+Schedule\s+([0-9]+[A-Za-z0-9.\-]*)"
-    r"(?:\s+to\s+this\s+Act)?"
-    r"(?!\s+(?:to|of)\s+(?:the\b|that\b|an?\b|another\b))"
-)
-
-RELATIVE_INTERNAL_RE = re.compile(
-    r"\b(subsection|paragraph|subparagraph)\s+"
-    r"(\([0-9A-Za-z.\-]+\)(?:\([0-9A-Za-z.\-]+\)){0,3})"
-    r"(?:\s+of\s+(this\s+(?:section|subsection|paragraph|clause)))?"
-    r"(?!\s+of\s+(?:section\b|subsection\b|paragraph\b|clause\b|subclause\b|item\b|subitem\b|"
-    r"regulation\b|subregulation\b|rule\b|article\b|Part\b|Division\b|Schedule\b|"
-    r"that\b|the\b|an?\b|any\b|another\b|such\b|each\b|either\b|both\b))"
-)
-
-PAREN_TOKEN_RE = re.compile(r"\(([0-9A-Za-z.\-]+)\)")
+def tokenize_sentence(sentence: str) -> list[Token]:
+    tokens: list[Token] = []
+    for m in TOKEN_RE.finditer(sentence):
+        kind = m.lastgroup or "PUNCT"
+        txt = m.group(0)
+        low = txt.replace("\u2019", "'").replace("\u2011", "-").lower()
+        if kind == "NUM_DESIG" and txt.endswith("."):
+            stripped = txt.rstrip(".")
+            if stripped:
+                tokens.append(Token("NUM_DESIG", stripped, stripped.lower(), m.start(), m.start() + len(stripped)))
+            tokens.append(Token("PUNCT", ".", ".", m.start() + len(stripped), m.end()))
+            continue
+        if kind == "WORD" and low in UNIT_CANONICAL:
+            kind = "UNIT"
+        elif kind == "UNIT_MULTI":
+            kind = "UNIT"
+        tokens.append(Token(kind, txt, low, m.start(), m.end()))
+    return tokens
 
 
 def normalize_act_title(raw: str) -> str:
     txt = raw.replace("\u2019", "'").replace("\u2011", "-").replace("\xa0", " ")
     txt = re.sub(r"\s+", " ", txt).strip(" ,.;:()")
     return txt.lower()
+
+
+def _title_word_seq(raw: str) -> tuple[str, ...]:
+    cleaned = raw.replace("\u2019", "'").replace("\u2011", "-")
+    parts = re.findall(r"[A-Za-z0-9']+|[()]", cleaned.lower())
+    return tuple(parts)
 
 
 def is_amending_like_title(norm_title: str) -> bool:
@@ -162,11 +254,13 @@ class TitleIndex:
         self.current_names: dict[str, ActRecord] = {}
         self.historical_names: dict[str, ActRecord] = {}
         self.shorthand: dict[str, tuple[ActRecord, tuple[Segment, ...]]] = {}
+        self._trie: dict[str, object] = {}
 
         sorted_recs = sorted(
             series_records,
             key=lambda r: (
                 0 if r.status_as_of == ActStatus.IN_FORCE else 1,
+                0 if r.collection in ("Constitution", "Act") else 1,
                 -(int(r.making_date[:4]) if r.making_date and r.making_date[:4].isdigit() else 0),
                 r.series_id,
             ),
@@ -175,24 +269,42 @@ class TitleIndex:
             nt = normalize_act_title(rec.name)
             if nt and nt not in self.current_names:
                 self.current_names[nt] = rec
+                self._insert_trie(_title_word_seq(rec.name), (rec, False, ()))
             if nt == "commonwealth of australia constitution act":
                 self.shorthand["constitution"] = (rec, ())
+                self._insert_trie(("constitution",), (rec, False, ()))
             elif nt == "criminal code act 1995":
-                self.shorthand["criminal code"] = (
-                    rec,
-                    (Segment(SegmentKind.SCHEDULE, "1"),),
-                )
+                pref = (Segment(SegmentKind.SCHEDULE, "1"),)
+                self.shorthand["criminal code"] = (rec, pref)
+                self._insert_trie(("criminal", "code"), (rec, False, pref))
             elif nt == "competition and consumer act 2010":
-                self.shorthand["australian consumer law"] = (
-                    rec,
-                    (Segment(SegmentKind.SCHEDULE, "2"),),
-                )
+                pref = (Segment(SegmentKind.SCHEDULE, "2"),)
+                self.shorthand["australian consumer law"] = (rec, pref)
+                self._insert_trie(("australian", "consumer", "law"), (rec, False, pref))
 
         for rec in sorted_recs:
             for hname in rec.historical_names:
                 nh = normalize_act_title(hname)
                 if nh and nh not in self.current_names and nh not in self.historical_names:
                     self.historical_names[nh] = rec
+                    self._insert_trie(_title_word_seq(hname), (rec, True, ()))
+
+    def _insert_trie(
+        self,
+        seq: tuple[str, ...],
+        payload: tuple[ActRecord, bool, tuple[Segment, ...]],
+    ) -> None:
+        if not seq:
+            return
+        node = self._trie
+        for w in seq:
+            nxt = node.get(w)
+            if nxt is None:
+                nxt = {}
+                node[w] = nxt
+            node = nxt
+        if "__VAL__" not in node:
+            node["__VAL__"] = payload
 
     def resolve_title(
         self, raw_title: str
@@ -207,42 +319,71 @@ class TitleIndex:
             return self.historical_names[nt], True, ()
         return None
 
+    def match_tokens(
+        self,
+        tokens: list[Token],
+        start_idx: int,
+    ) -> tuple[tuple[ActRecord, bool, tuple[Segment, ...]], int] | None:
+        node = self._trie
+        best: tuple[tuple[ActRecord, bool, tuple[Segment, ...]], int] | None = None
+        i = start_idx
+        while i < len(tokens):
+            tok = tokens[i]
+            if tok.kind == "PUNCT" and tok.text in (",", "-", "\u2013", "\u2014"):
+                i += 1
+                continue
+            pieces = _title_word_seq(tok.text)
+            if not pieces:
+                break
+            advanced = True
+            for p in pieces:
+                nxt = node.get(p)
+                if nxt is None:
+                    advanced = False
+                    break
+                node = nxt
+            if not advanced:
+                break
+            i += 1
+            if "__VAL__" in node:
+                best = (node["__VAL__"], i)
+        return best
+
 
 def _build_explicit_path(
-    kind_word: str,
-    designator: str,
+    unit_canon: str,
+    desig: ParsedDesig,
     root_prefix: tuple[Segment, ...],
 ) -> str | None:
-    kw = kind_word.lower()
-    if kw == "schedule":
-        base = designator.split("(")[0].strip()
-        return format_path((Segment(SegmentKind.SCHEDULE, base),))
-
-    first_paren = designator.find("(")
-    if first_paren == -1:
-        base_num = designator.strip().rstrip(".")
-        parens: list[str] = []
-    else:
-        base_num = designator[:first_paren].strip().rstrip(".")
-        parens = PAREN_TOKEN_RE.findall(designator[first_paren:])
-
+    if desig.base is None:
+        return None
+    base_num = desig.base.strip().rstrip(".")
     if not base_num:
         return None
+    if unit_canon == "schedule":
+        return format_path((Segment(SegmentKind.SCHEDULE, base_num),))
 
-    unit_kind = SegmentKind.CLAUSE if kw in ("clause", "subclause") else SegmentKind.SECTION
+    parens = desig.parens
+    unit_kind = (
+        SegmentKind.CLAUSE
+        if unit_canon in ("clause", "subclause", "subsubclause")
+        else SegmentKind.SECTION
+    )
     sub_kind = SegmentKind.SUBCLAUSE if unit_kind == SegmentKind.CLAUSE else SegmentKind.SUBSECTION
 
     segs: list[Segment] = list(root_prefix) + [Segment(unit_kind, base_num)]
-    if kw in ("section", "clause") and not parens:
+    if unit_canon in ("section", "clause") and not parens:
         return format_path(tuple(segs))
 
-    if kw in ("subsection", "subclause") or (kw in ("section", "clause") and len(parens) == 1):
+    if unit_canon in ("subsection", "subclause") or (
+        unit_canon in ("section", "clause") and len(parens) == 1
+    ):
         if len(parens) != 1:
             return None
         segs.append(Segment(sub_kind, parens[0]))
         return format_path(tuple(segs))
 
-    if kw == "paragraph":
+    if unit_canon == "paragraph":
         if len(parens) == 1:
             if parens[0].isdigit():
                 return None
@@ -256,7 +397,7 @@ def _build_explicit_path(
             return format_path(tuple(segs))
         return None
 
-    if kw == "subparagraph":
+    if unit_canon == "subparagraph":
         if len(parens) == 2:
             segs.append(Segment(SegmentKind.PARAGRAPH, parens[0]))
             segs.append(Segment(SegmentKind.SUBPARAGRAPH, parens[1]))
@@ -268,14 +409,30 @@ def _build_explicit_path(
             return format_path(tuple(segs))
         return None
 
+    if unit_canon == "subsubparagraph":
+        if len(parens) == 3:
+            segs.append(Segment(SegmentKind.PARAGRAPH, parens[0]))
+            segs.append(Segment(SegmentKind.SUBPARAGRAPH, parens[1]))
+            segs.append(Segment(SegmentKind.SUBSUBPARAGRAPH, parens[2]))
+            return format_path(tuple(segs))
+        if len(parens) == 4:
+            segs.append(Segment(sub_kind, parens[0]))
+            segs.append(Segment(SegmentKind.PARAGRAPH, parens[1]))
+            segs.append(Segment(SegmentKind.SUBPARAGRAPH, parens[2]))
+            segs.append(Segment(SegmentKind.SUBSUBPARAGRAPH, parens[3]))
+            return format_path(tuple(segs))
+        return None
+
     return None
 
 
 def _resolve_relative_path(
     source_path: str,
-    kind_word: str,
-    parens_raw: str,
+    unit_canon: str,
+    parens: tuple[str, ...],
 ) -> str | None:
+    if not parens:
+        return None
     src_segs = parse_path(source_path)
     if not src_segs:
         return None
@@ -292,30 +449,34 @@ def _resolve_relative_path(
 
     enclosing_sub: Segment | None = None
     enclosing_para: Segment | None = None
+    enclosing_subp: Segment | None = None
     for seg in src_segs[unit_idx + 1 :]:
         if seg.kind in (SegmentKind.SUBSECTION, SegmentKind.SUBCLAUSE):
             enclosing_sub = seg
         elif seg.kind == SegmentKind.PARAGRAPH:
             enclosing_para = seg
+        elif seg.kind == SegmentKind.SUBPARAGRAPH:
+            enclosing_subp = seg
         elif seg.kind == SegmentKind.DEFINITION:
             return None
 
-    parens = PAREN_TOKEN_RE.findall(parens_raw)
-    if not parens:
-        return None
-    kw = kind_word.lower()
-
-    if kw == "subsection":
+    if unit_canon in ("subsection", "subclause"):
         if len(parens) == 1:
             return format_path(unit_prefix + (Segment(sub_kind, parens[0]),))
         return None
 
-    if kw == "paragraph":
+    if unit_canon == "paragraph":
         if len(parens) == 1:
+            if parens[0].isdigit():
+                return None
             if enclosing_sub is not None:
-                return format_path(unit_prefix + (enclosing_sub, Segment(SegmentKind.PARAGRAPH, parens[0])))
+                return format_path(
+                    unit_prefix + (enclosing_sub, Segment(SegmentKind.PARAGRAPH, parens[0]))
+                )
             return format_path(unit_prefix + (Segment(SegmentKind.PARAGRAPH, parens[0]),))
         if len(parens) == 2:
+            if parens[1].isdigit():
+                return None
             return format_path(
                 unit_prefix
                 + (
@@ -325,7 +486,7 @@ def _resolve_relative_path(
             )
         return None
 
-    if kw == "subparagraph":
+    if unit_canon == "subparagraph":
         if len(parens) == 1:
             if enclosing_para is None:
                 return None
@@ -357,10 +518,41 @@ def _resolve_relative_path(
                     Segment(SegmentKind.SUBPARAGRAPH, parens[2]),
                 )
             )
+        return None
+
+    if unit_canon == "subsubparagraph":
+        if len(parens) == 1 and enclosing_para is not None and enclosing_subp is not None:
+            mid = (
+                (enclosing_sub, enclosing_para, enclosing_subp)
+                if enclosing_sub
+                else (enclosing_para, enclosing_subp)
+            )
+            return format_path(
+                unit_prefix + mid + (Segment(SegmentKind.SUBSUBPARAGRAPH, parens[0]),)
+            )
+        return None
+
     return None
 
 
-def reconcile_target_path(target_act: ParsedAct | None, candidate_path: str | None) -> str | None:
+def _is_raw_heading_present(target_act: ParsedAct, candidate_path: str) -> bool:
+    if not target_act.raw_heading_tokens:
+        return False
+    segs = parse_path(candidate_path)
+    if not segs:
+        return False
+    for seg in segs:
+        if seg.kind in (SegmentKind.SECTION, SegmentKind.CLAUSE):
+            if seg.number.lower() in target_act.raw_heading_tokens:
+                return True
+    return False
+
+
+def reconcile_target_path(
+    target_act: ParsedAct | None,
+    candidate_path: str | None,
+    coverage_gaps: list[dict[str, str]] | None = None,
+) -> str | None:
     if candidate_path is None or target_act is None:
         return candidate_path
     if candidate_path in target_act.provisions:
@@ -372,7 +564,7 @@ def reconcile_target_path(target_act: ParsedAct | None, candidate_path: str | No
 
     if len(segs) >= 2 and segs[0].kind == SegmentKind.SCHEDULE:
         sch_prefix = f"/sch/{segs[0].number}/"
-        leaf = segs[-1]
+        leaf = segs[1]
         alt_kinds = [leaf.kind.value]
         if leaf.kind == SegmentKind.CLAUSE:
             alt_kinds.append("s")
@@ -409,6 +601,11 @@ def reconcile_target_path(target_act: ParsedAct | None, candidate_path: str | No
         if with_ss1 in target_act.provisions:
             return with_ss1
 
+    if len(segs) >= 2 and segs[-1].kind == SegmentKind.SUBCLAUSE:
+        as_ss = format_path(segs[:-1] + (Segment(SegmentKind.SUBSECTION, segs[-1].number),))
+        if as_ss in target_act.provisions:
+            return as_ss
+
     parent_segs = segs[:-1]
     leaf_seg = segs[-1]
     if parent_segs:
@@ -421,39 +618,245 @@ def reconcile_target_path(target_act: ParsedAct | None, candidate_path: str | No
         ):
             return parent_path
 
+    if len(segs) == 1 and _is_raw_heading_present(target_act, candidate_path):
+        if coverage_gaps is not None:
+            coverage_gaps.append(
+                {
+                    "series_id": target_act.series_id,
+                    "act_title": target_act.act_title,
+                    "candidate_path": candidate_path,
+                    "reason": "raw_heading_token_present_in_source_archive",
+                }
+            )
+        return None
+
     return candidate_path
 
 
-def _has_historical_or_foreign_guard(text: str, start: int, end: int) -> bool:
-    window_before = text[max(0, start - 90) : start]
-    window_around = text[max(0, start - 90) : min(len(text), end + 70)]
-    low_around = window_around.lower()
-    if any(marker in low_around for marker in NON_CTH_MARKERS):
-        return True
-    if HISTORICAL_CONTEXT_RE.search(window_before):
-        return True
-    window_after = text[end : min(len(text), end + 65)]
-    if HISTORICAL_CONTEXT_RE.search(window_after):
-        return True
+def _parse_single_desig(tokens: list[Token], pos: int) -> tuple[ParsedDesig | None, int]:
+    if pos >= len(tokens):
+        return None, pos
+    tok = tokens[pos]
+    base: str | None = None
+    parens: list[str] = []
+    start = tok.start
+    end = tok.end
+    idx = pos
+
+    if tok.kind == "NUM_DESIG":
+        base = tok.text
+        idx += 1
+        while idx < len(tokens) and tokens[idx].kind == "PARENS" and tokens[idx].start == end and len(parens) < 4:
+            p_val = tokens[idx].text[1:-1].strip().rstrip(".")
+            if not p_val:
+                break
+            parens.append(p_val)
+            end = tokens[idx].end
+            idx += 1
+        return ParsedDesig(base=base, parens=tuple(parens), start=start, end=end), idx
+
+    if tok.kind == "PARENS":
+        while idx < len(tokens) and tokens[idx].kind == "PARENS" and (idx == pos or tokens[idx].start == end) and len(parens) < 4:
+            p_val = tokens[idx].text[1:-1].strip().rstrip(".")
+            if not p_val:
+                break
+            parens.append(p_val)
+            end = tokens[idx].end
+            idx += 1
+        if parens:
+            return ParsedDesig(base=None, parens=tuple(parens), start=start, end=end), idx
+
+    return None, pos
+
+
+def _parse_coordinated_desigs(
+    tokens: list[Token],
+    pos: int,
+) -> tuple[list[ParsedDesig], int]:
+    first, idx = _parse_single_desig(tokens, pos)
+    if first is None:
+        return [], pos
+    out: list[ParsedDesig] = [first]
+    while idx < len(tokens):
+        sep_idx = idx
+        if tokens[sep_idx].kind == "PUNCT" and tokens[sep_idx].text == ",":
+            sep_idx += 1
+            if sep_idx < len(tokens) and tokens[sep_idx].low in ("and", "or"):
+                sep_idx += 1
+        elif tokens[sep_idx].low in ("and", "or"):
+            sep_idx += 1
+        else:
+            break
+        nxt, after = _parse_single_desig(tokens, sep_idx)
+        if nxt is None:
+            break
+        if (
+            nxt.base is None
+            and len(nxt.parens) == 1
+            and first.base is not None
+            and len(first.parens) >= 1
+        ):
+            nxt = ParsedDesig(
+                base=first.base,
+                parens=first.parens[:-1] + nxt.parens,
+                start=nxt.start,
+                end=nxt.end,
+            )
+        elif (
+            nxt.base is None
+            and len(nxt.parens) == 1
+            and first.base is None
+            and len(first.parens) >= 2
+        ):
+            nxt = ParsedDesig(
+                base=None,
+                parens=first.parens[:-1] + nxt.parens,
+                start=nxt.start,
+                end=nxt.end,
+            )
+        out.append(nxt)
+        idx = after
+    return out, idx
+
+
+def _looks_like_external_title_phrase(tokens: list[Token], start_idx: int) -> bool:
+    limit = min(len(tokens), start_idx + 18)
+    for j in range(start_idx, limit):
+        t = tokens[j]
+        if t.kind == "PUNCT" and t.text in (".", ";", ":"):
+            break
+        if t.low in EXTERNAL_DOC_WORDS:
+            return True
     return False
+
+
+def _parse_qualifier(
+    tokens: list[Token],
+    pos: int,
+    title_index: TitleIndex,
+) -> tuple[str, str | None, tuple[ActRecord, bool, tuple[Segment, ...]] | None, int]:
+    idx = pos
+    opt_sch: str | None = None
+
+    if idx + 2 < len(tokens) and tokens[idx].low in ("of", "in", "to") and tokens[idx + 1].low == "schedule" and tokens[idx + 2].kind == "NUM_DESIG":
+        opt_sch = tokens[idx + 2].text.rstrip(".")
+        idx += 3
+
+    if idx >= len(tokens) or tokens[idx].low not in ("of", "to", "in"):
+        if opt_sch is not None:
+            return "internal_schedule", opt_sch, None, idx
+        return "none", None, None, idx
+
+    prep_idx = idx
+    idx += 1
+    if idx >= len(tokens):
+        return ("internal_schedule" if opt_sch else "none"), opt_sch, None, prep_idx
+
+    w1 = tokens[idx].low
+    w2 = tokens[idx + 1].low if idx + 1 < len(tokens) else ""
+
+    if w1 == "this":
+        if w2 in ("act", "instrument", "ordinance"):
+            return "this_act", opt_sch, None, idx + 2
+        if w2 in ("section", "subsection", "paragraph", "subparagraph", "clause", "subclause", "schedule"):
+            return "this_unit", opt_sch, None, idx + 2
+        return "other_ref", opt_sch, None, idx + 1
+
+    if w1 in ("these",) and w2 in ("regulations", "rules"):
+        return "this_act", opt_sch, None, idx + 2
+
+    if w1 in ("that", "such", "another", "any", "an", "a", "each", "either", "both"):
+        return "other_ref", opt_sch, None, idx + 1
+
+    if tokens[idx].kind == "UNIT":
+        return "other_ref", opt_sch, None, idx + 1
+
+    if w1 == "the":
+        match = title_index.match_tokens(tokens, idx + 1)
+        if match is not None:
+            hit, end_i = match
+            return "external_known", opt_sch, hit, end_i
+        if _looks_like_external_title_phrase(tokens, idx + 1):
+            return "external_unknown", opt_sch, None, idx + 1
+        return "other_ref", opt_sch, None, idx + 1
+
+    match_bare = title_index.match_tokens(tokens, idx)
+    if match_bare is not None:
+        hit, end_i = match_bare
+        return "external_known", opt_sch, hit, end_i
+
+    return ("internal_schedule" if opt_sch else "none"), opt_sch, None, prep_idx
+
+
+def _sentence_has_external_doc_hint(tokens: list[Token]) -> bool:
+    for i, t in enumerate(tokens):
+        if t.low in ("act", "acts", "regulations", "rules", "instrument", "instruments"):
+            if i > 0 and tokens[i - 1].low in ("this", "these"):
+                continue
+            if t.low in ("act", "acts") and not t.text[0].isupper():
+                continue
+            return True
+        if t.low in ("constitution", "vea", "itaa"):
+            return True
+        if t.low in (
+            "code",
+            "agreement",
+            "convention",
+            "treaty",
+            "protocol",
+            "charter",
+            "ordinance",
+            "law",
+        ) and t.text[0].isupper():
+            return True
+    return False
+
+
+def _sentence_has_foreign_marker(sentence: str) -> bool:
+    low = sentence.lower()
+    return any(m in low for m in NON_CTH_MARKERS)
+
+
+def _classify_context(
+    act: ParsedAct,
+    node_path: str,
+    sentence: str,
+) -> str:
+    if is_amending_like_title(normalize_act_title(act.act_title)):
+        return "transitional"
+    node = act.provisions.get(node_path)
+    if node is not None:
+        if node.heading and TRANSITIONAL_HEADING_RE.search(node.heading):
+            return "transitional"
+        if node.container_path and node.container_path != "/":
+            cnode = act.provisions.get(node.container_path)
+            if cnode is not None and cnode.heading and TRANSITIONAL_HEADING_RE.search(cnode.heading):
+                return "transitional"
+    segs = parse_path(node_path)
+    if segs:
+        sec_path = format_path(segs[:2]) if segs[0].kind == SegmentKind.SCHEDULE and len(segs) >= 2 else format_path(segs[:1])
+        snode = act.provisions.get(sec_path)
+        if snode is not None and snode.heading and TRANSITIONAL_HEADING_RE.search(snode.heading):
+            return "transitional"
+    if HISTORICAL_SENTENCE_RE.search(sentence):
+        return "transitional"
+    return "operative"
 
 
 def extract_and_resolve_citations(
     parsed_acts: dict[str, ParsedAct],
     title_index: TitleIndex,
+    coverage_gaps: list[dict[str, str]] | None = None,
 ) -> list[ResolvedCitation]:
     resolved: list[ResolvedCitation] = []
 
     for series_id in sorted(parsed_acts.keys()):
         act = parsed_acts[series_id]
-        src_is_amending_act = is_amending_like_title(normalize_act_title(act.act_title)) or (
-            "reform act" in normalize_act_title(act.act_title)
-        )
+        src_is_amending = is_amending_like_title(normalize_act_title(act.act_title))
+
         for path_key in sorted(act.provisions.keys()):
             node = act.provisions[path_key]
             if node.status != ProvisionStatus.ACTIVE or not node.text:
-                continue
-            if "/def/" in path_key and not node.text:
                 continue
 
             scrubbed = QUOTED_SPAN_RE.sub(" ", node.text)
@@ -467,182 +870,201 @@ def extract_and_resolve_citations(
                 enclosing_sch = (src_segs[0],)
 
             for sentence in SENTENCE_SPLIT_RE.split(scrubbed):
-                if not sentence.strip():
+                sent_clean = sentence.strip()
+                if not sent_clean or _sentence_has_foreign_marker(sent_clean):
                     continue
-                consumed_spans: list[tuple[int, int]] = []
-
-                for m in EXTERNAL_PROVISION_REF_RE.finditer(sentence):
-                    s_idx, e_idx = m.span()
-                    consumed_spans.append((s_idx, e_idx))
-                    if _has_historical_or_foreign_guard(sentence, s_idx, e_idx):
-                        continue
-                    kind_w, desig, opt_sch, raw_title = (
-                        m.group(1),
-                        m.group(2),
-                        m.group(3),
-                        m.group(4),
-                    )
-                    if is_amending_like_title(normalize_act_title(raw_title)):
-                        continue
-                    hit = title_index.resolve_title(raw_title)
-                    if hit is None:
-                        continue
-                    target_rec, is_hist, root_pref = hit
-                    if opt_sch:
-                        root_pref = (Segment(SegmentKind.SCHEDULE, opt_sch.rstrip(".")),)
-                    t_parsed = parsed_acts.get(target_rec.series_id)
-                    cand_path = _build_explicit_path(kind_w, desig, root_pref)
-                    final_path = reconcile_target_path(t_parsed, cand_path)
-                    resolved.append(
-                        ResolvedCitation(
-                            source_series_id=act.series_id,
-                            source_compilation_id=act.compilation_id,
-                            source_act_title=act.act_title,
-                            source_path=path_key,
-                            raw_text=m.group(0).strip(),
-                            target_series_id=target_rec.series_id,
-                            target_act_title=target_rec.name,
-                            target_path=final_path,
-                            used_historical_title=is_hist,
-                            cited_title_text=raw_title.strip(),
-                        )
-                    )
-
-                for m in STANDALONE_ACT_REF_RE.finditer(sentence):
-                    s_idx, e_idx = m.span()
-                    if any(not (e_idx <= cs or s_idx >= ce) for cs, ce in consumed_spans):
-                        continue
-                    consumed_spans.append((s_idx, e_idx))
-                    if _has_historical_or_foreign_guard(sentence, s_idx, e_idx):
-                        continue
-                    raw_title = m.group(1)
-                    if is_amending_like_title(normalize_act_title(raw_title)):
-                        continue
-                    hit = title_index.resolve_title(raw_title)
-                    if hit is None:
-                        continue
-                    target_rec, is_hist, _ = hit
-                    resolved.append(
-                        ResolvedCitation(
-                            source_series_id=act.series_id,
-                            source_compilation_id=act.compilation_id,
-                            source_act_title=act.act_title,
-                            source_path=path_key,
-                            raw_text=m.group(0).strip(),
-                            target_series_id=target_rec.series_id,
-                            target_act_title=target_rec.name,
-                            target_path=None,
-                            used_historical_title=is_hist,
-                            cited_title_text=raw_title.strip(),
-                        )
-                    )
-
-                sentence_has_external = bool(EXTERNAL_DOC_HINT_RE.search(sentence))
-
-                if src_is_amending_act and src_segs and src_segs[0].kind == SegmentKind.SCHEDULE:
+                tokens = tokenize_sentence(sent_clean)
+                if not tokens:
                     continue
 
-                for m in SCHEDULE_CLAUSE_INTERNAL_RE.finditer(sentence):
-                    s_idx, e_idx = m.span()
-                    if any(not (e_idx <= cs or s_idx >= ce) for cs, ce in consumed_spans):
-                        continue
-                    consumed_spans.append((s_idx, e_idx))
-                    if sentence_has_external and "this act" not in m.group(0).lower():
-                        continue
-                    if _has_historical_or_foreign_guard(sentence, s_idx, e_idx):
-                        continue
-                    kind_w, desig, sch_no = m.group(1), m.group(2), m.group(3).rstrip(".")
-                    cand_path = _build_explicit_path(
-                        kind_w,
-                        desig,
-                        (Segment(SegmentKind.SCHEDULE, sch_no),),
-                    )
-                    final_path = reconcile_target_path(act, cand_path)
-                    if final_path:
-                        resolved.append(
-                            ResolvedCitation(
-                                source_series_id=act.series_id,
-                                source_compilation_id=act.compilation_id,
-                                source_act_title=act.act_title,
-                                source_path=path_key,
-                                raw_text=m.group(0).strip(),
-                                target_series_id=act.series_id,
-                                target_act_title=act.act_title,
-                                target_path=final_path,
-                                used_historical_title=False,
-                                cited_title_text=act.act_title,
-                            )
-                        )
-
-                for m in EXPLICIT_INTERNAL_RE.finditer(sentence):
-                    s_idx, e_idx = m.span()
-                    if any(not (e_idx <= cs or s_idx >= ce) for cs, ce in consumed_spans):
-                        continue
-                    consumed_spans.append((s_idx, e_idx))
-                    qualifier = (m.group(3) or "").strip()
-                    if sentence_has_external and qualifier.lower() != "this act":
-                        continue
-                    if _has_historical_or_foreign_guard(sentence, s_idx, e_idx):
-                        continue
-                    if src_segs and src_segs[0].kind == SegmentKind.SCHEDULE and not enclosing_sch and qualifier.lower() != "this act":
-                        continue
-                    root_pref: tuple[Segment, ...] = ()
-                    if qualifier.lower().startswith("schedule "):
-                        sch_n = qualifier.split()[1].rstrip(".")
-                        root_pref = (Segment(SegmentKind.SCHEDULE, sch_n),)
-                    elif qualifier.lower() == "this act":
-                        root_pref = ()
-                    else:
-                        root_pref = enclosing_sch
-                    cand_path = _build_explicit_path(m.group(1), m.group(2), root_pref)
-                    final_path = reconcile_target_path(act, cand_path)
-                    if final_path:
-                        resolved.append(
-                            ResolvedCitation(
-                                source_series_id=act.series_id,
-                                source_compilation_id=act.compilation_id,
-                                source_act_title=act.act_title,
-                                source_path=path_key,
-                                raw_text=m.group(0).strip(),
-                                target_series_id=act.series_id,
-                                target_act_title=act.act_title,
-                                target_path=final_path,
-                                used_historical_title=False,
-                                cited_title_text=act.act_title,
-                            )
-                        )
-
-                has_other_unit_word = bool(
-                    re.search(
-                        r"\b(?:section|sections|clause|clauses|item|items|regulation|rule|article|Schedule|Part|Division)\b",
-                        sentence,
-                    )
+                sent_has_ext = _sentence_has_external_doc_hint(tokens)
+                sent_has_other_unit = any(
+                    t.kind == "UNIT" and UNIT_CANONICAL.get(t.low) in ("section", "clause", "schedule", "other_unit", "container")
+                    for t in tokens
                 )
-                for m in RELATIVE_INTERNAL_RE.finditer(sentence):
-                    s_idx, e_idx = m.span()
-                    if any(not (e_idx <= cs or s_idx >= ce) for cs, ce in consumed_spans):
-                        continue
-                    anchor = (m.group(3) or "").strip().lower()
-                    if not anchor and (sentence_has_external or has_other_unit_word):
-                        continue
-                    if _has_historical_or_foreign_guard(sentence, s_idx, e_idx):
-                        continue
-                    cand_path = _resolve_relative_path(path_key, m.group(1), m.group(2))
-                    final_path = reconcile_target_path(act, cand_path)
-                    if final_path:
-                        resolved.append(
-                            ResolvedCitation(
-                                source_series_id=act.series_id,
-                                source_compilation_id=act.compilation_id,
-                                source_act_title=act.act_title,
-                                source_path=path_key,
-                                raw_text=m.group(0).strip(),
-                                target_series_id=act.series_id,
-                                target_act_title=act.act_title,
-                                target_path=final_path,
-                                used_historical_title=False,
-                                cited_title_text=act.act_title,
-                            )
-                        )
+                ctx = _classify_context(act, path_key, sent_clean)
+                sent_snippet = sent_clean[:360]
+
+                i = 0
+                n_toks = len(tokens)
+                while i < n_toks:
+                    tok = tokens[i]
+
+                    if tok.kind == "UNIT":
+                        ucanon = UNIT_CANONICAL.get(tok.low, "")
+                        if ucanon in (
+                            "section",
+                            "subsection",
+                            "paragraph",
+                            "subparagraph",
+                            "subsubparagraph",
+                            "clause",
+                            "subclause",
+                            "schedule",
+                        ):
+                            desigs, after_d = _parse_coordinated_desigs(tokens, i + 1)
+                            if desigs:
+                                if (
+                                    after_d < n_toks
+                                    and tokens[after_d].kind == "PUNCT"
+                                    and tokens[after_d].text in ("-", "\u2013", "\u2014")
+                                    and after_d + 1 < n_toks
+                                    and tokens[after_d + 1].kind == "NUM_DESIG"
+                                ):
+                                    i = after_d + 2
+                                    continue
+
+                                q_kind, opt_sch, ext_hit, after_q = _parse_qualifier(
+                                    tokens, after_d, title_index
+                                )
+                                raw_span = sent_clean[tok.start : tokens[after_q - 1].end].strip()
+
+                                if q_kind == "external_known" and ext_hit is not None:
+                                    trec, is_hist, root_pref = ext_hit
+                                    if not is_amending_like_title(normalize_act_title(trec.name)):
+                                        if opt_sch:
+                                            root_pref = (Segment(SegmentKind.SCHEDULE, opt_sch),)
+                                        t_parsed = parsed_acts.get(trec.series_id)
+                                        cited_title = sent_clean[tokens[after_d].start : tokens[after_q - 1].end].strip()
+                                        for d in desigs:
+                                            cand = _build_explicit_path(ucanon, d, root_pref)
+                                            if cand is None:
+                                                continue
+                                            final_p = reconcile_target_path(t_parsed, cand, coverage_gaps)
+                                            if final_p is None:
+                                                continue
+                                            resolved.append(
+                                                ResolvedCitation(
+                                                    source_series_id=act.series_id,
+                                                    source_compilation_id=act.compilation_id,
+                                                    source_act_title=act.act_title,
+                                                    source_path=path_key,
+                                                    source_context=ctx,
+                                                    raw_text=raw_span,
+                                                    sentence_context=sent_snippet,
+                                                    target_series_id=trec.series_id,
+                                                    target_act_title=trec.name,
+                                                    target_path=final_p,
+                                                    used_historical_title=is_hist,
+                                                    cited_title_text=cited_title,
+                                                )
+                                            )
+                                    i = after_q
+                                    continue
+
+                                if q_kind in ("external_unknown", "other_ref"):
+                                    i = after_q
+                                    continue
+
+                                if src_is_amending and src_segs and src_segs[0].kind == SegmentKind.SCHEDULE:
+                                    i = after_q
+                                    continue
+
+                                for d in desigs:
+                                    if d.base is not None:
+                                        if sent_has_ext and q_kind not in ("this_act", "internal_schedule"):
+                                            continue
+                                        if (
+                                            src_segs
+                                            and src_segs[0].kind == SegmentKind.SCHEDULE
+                                            and not enclosing_sch
+                                            and q_kind not in ("this_act", "internal_schedule")
+                                        ):
+                                            continue
+                                        if q_kind == "internal_schedule" and opt_sch:
+                                            root_p = (Segment(SegmentKind.SCHEDULE, opt_sch),)
+                                        elif q_kind == "this_act":
+                                            root_p = ()
+                                        else:
+                                            root_p = enclosing_sch
+                                        cand = _build_explicit_path(ucanon, d, root_p)
+                                    else:
+                                        if q_kind != "this_unit" and (sent_has_ext or sent_has_other_unit):
+                                            continue
+                                        cand = _resolve_relative_path(path_key, ucanon, d.parens)
+                                    if cand is None:
+                                        continue
+                                    final_p = reconcile_target_path(act, cand, coverage_gaps)
+                                    if final_p is None:
+                                        continue
+                                    resolved.append(
+                                        ResolvedCitation(
+                                            source_series_id=act.series_id,
+                                            source_compilation_id=act.compilation_id,
+                                            source_act_title=act.act_title,
+                                            source_path=path_key,
+                                            source_context=ctx,
+                                            raw_text=raw_span,
+                                            sentence_context=sent_snippet,
+                                            target_series_id=act.series_id,
+                                            target_act_title=act.act_title,
+                                            target_path=final_p,
+                                            used_historical_title=False,
+                                            cited_title_text=act.act_title,
+                                        )
+                                    )
+                                i = after_q
+                                continue
+
+                    if tok.low in ("under", "see") and i + 1 < n_toks and tokens[i + 1].low == "the":
+                        match = title_index.match_tokens(tokens, i + 2)
+                        if match is not None:
+                            (trec, is_hist, _), end_i = match
+                            if not is_amending_like_title(normalize_act_title(trec.name)):
+                                raw_span = sent_clean[tok.start : tokens[end_i - 1].end].strip()
+                                cited_title = sent_clean[tokens[i + 2].start : tokens[end_i - 1].end].strip()
+                                resolved.append(
+                                    ResolvedCitation(
+                                        source_series_id=act.series_id,
+                                        source_compilation_id=act.compilation_id,
+                                        source_act_title=act.act_title,
+                                        source_path=path_key,
+                                        source_context=ctx,
+                                        raw_text=raw_span,
+                                        sentence_context=sent_snippet,
+                                        target_series_id=trec.series_id,
+                                        target_act_title=trec.name,
+                                        target_path=None,
+                                        used_historical_title=is_hist,
+                                        cited_title_text=cited_title,
+                                    )
+                                )
+                            i = end_i
+                            continue
+
+                    if (
+                        tok.low == "within"
+                        and i + 4 < n_toks
+                        and tokens[i + 1].low == "the"
+                        and tokens[i + 2].low == "meaning"
+                        and tokens[i + 3].low == "of"
+                        and tokens[i + 4].low == "the"
+                    ):
+                        match = title_index.match_tokens(tokens, i + 5)
+                        if match is not None:
+                            (trec, is_hist, _), end_i = match
+                            if not is_amending_like_title(normalize_act_title(trec.name)):
+                                raw_span = sent_clean[tok.start : tokens[end_i - 1].end].strip()
+                                cited_title = sent_clean[tokens[i + 5].start : tokens[end_i - 1].end].strip()
+                                resolved.append(
+                                    ResolvedCitation(
+                                        source_series_id=act.series_id,
+                                        source_compilation_id=act.compilation_id,
+                                        source_act_title=act.act_title,
+                                        source_path=path_key,
+                                        source_context=ctx,
+                                        raw_text=raw_span,
+                                        sentence_context=sent_snippet,
+                                        target_series_id=trec.series_id,
+                                        target_act_title=trec.name,
+                                        target_path=None,
+                                        used_historical_title=is_hist,
+                                        cited_title_text=cited_title,
+                                    )
+                                )
+                            i = end_i
+                            continue
+
+                    i += 1
 
     return resolved
