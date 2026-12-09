@@ -3,113 +3,142 @@
   "corpus": {
     "indexed_series_total": 9919,
     "in_force_compilations_parsed": 1267,
-    "active_provisions": 1002178,
+    "active_provisions": 1003088,
     "endnote4_repealed_tombstones": 17701,
-    "definitions_extracted": 52153,
-    "resolved_citations_checked": 241062
+    "definitions_extracted": 52091,
+    "resolved_citations_checked": 306116,
+    "parser_coverage_gaps_filtered": 62
   },
   "verification": {
     "lean_audit_module": "AusLawGen",
-    "zero_axiom_theorems_total": 7047,
-    "proved_fault_theorems": 5779,
+    "zero_axiom_theorems_total": 8966,
+    "proved_fault_theorems": 7698,
     "axioms_permitted": []
   },
   "totals": {
-    "all_faults": 6163,
-    "proved": 5779,
-    "mechanical": 384
+    "all_faults": 8207,
+    "proved": 7698,
+    "proved_operative": 4386,
+    "proved_transitional": 3312,
+    "mechanical": 509
+  },
+  "by_context": {
+    "proved": {
+      "operative": 4386,
+      "transitional": 3312
+    },
+    "mechanical": {
+      "operative": 205,
+      "transitional": 304
+    }
   },
   "by_family": {
     "proved": {
-      "cross_reference": 5329,
-      "structure": 450
+      "cross_reference": 7400,
+      "structure": 298
     },
     "mechanical": {
       "definition": 77,
       "editorial": 29,
-      "lifecycle": 278
+      "lifecycle": 403
     }
   },
   "by_kind": {
     "proved": {
-      "dangling_external_ref": 240,
-      "dangling_internal_ref": 3518,
-      "duplicate_sibling_number": 450,
-      "repealed_internal_ref": 398,
-      "repealed_target_act": 942,
-      "repealed_target_provision": 231
+      "dangling_external_ref": 615,
+      "dangling_internal_ref": 4221,
+      "duplicate_sibling_number": 298,
+      "repealed_internal_ref": 530,
+      "repealed_target_act": 1513,
+      "repealed_target_provision": 521
+    },
+    "proved_operative": {
+      "dangling_external_ref": 178,
+      "dangling_internal_ref": 3335,
+      "duplicate_sibling_number": 279,
+      "repealed_internal_ref": 195,
+      "repealed_target_act": 303,
+      "repealed_target_provision": 96
+    },
+    "proved_transitional": {
+      "dangling_external_ref": 437,
+      "dangling_internal_ref": 886,
+      "duplicate_sibling_number": 19,
+      "repealed_internal_ref": 335,
+      "repealed_target_act": 1210,
+      "repealed_target_provision": 425
     },
     "mechanical": {
       "duplicate_definition_in_scope": 77,
       "opc_misdescribed_amendment": 13,
       "opc_misdescribed_amendment_unincorporated": 16,
-      "outdated_short_title_ref": 251,
+      "outdated_short_title_ref": 376,
       "unincorporated_commenced_amendments": 27
     }
   },
-  "top_acts_by_proved_faults": [
-    {
-      "act": "Income Tax Assessment Act 1997 (C2004A05138)",
-      "count": 319
-    },
-    {
-      "act": "Social Security Act 1991 (C2004A04121)",
-      "count": 304
-    },
-    {
-      "act": "Corporations Act 2001 (C2004A00818)",
-      "count": 224
-    },
-    {
-      "act": "Income Tax (Transitional Provisions) Act 1997 (C2004A05128)",
-      "count": 213
-    },
-    {
-      "act": "Military Rehabilitation and Compensation (Consequential and Transitional Provisions) Act 2004 (C2004A01286)",
-      "count": 151
-    },
-    {
-      "act": "Commonwealth Functions (Statutes Review) Act 1981 (C2004A02451)",
-      "count": 127
-    },
+  "top_acts_by_operative_proved_faults": [
     {
       "act": "Offshore Petroleum and Greenhouse Gas Storage Act 2006 (C2006A00014)",
-      "count": 114
+      "count": 339
+    },
+    {
+      "act": "Income Tax Assessment Act 1997 (C2004A05138)",
+      "count": 288
     },
     {
       "act": "A New Tax System (Family Assistance and Related Measures) Act 2000 (C2004A00637)",
-      "count": 107
+      "count": 148
     },
     {
-      "act": "Income Tax Assessment Act 1936 (C1936A00027)",
-      "count": 103
+      "act": "A New Tax System (Family Assistance) Act 1999 (C2004A00490)",
+      "count": 145
     },
     {
-      "act": "Taxation Administration Act 1953 (C1953A00001)",
-      "count": 99
+      "act": "Commonwealth Functions (Statutes Review) Act 1981 (C2004A02451)",
+      "count": 143
     },
     {
-      "act": "Veterans' Entitlements Act 1986 (C2004A03268)",
-      "count": 97
+      "act": "Corporations Act 2001 (C2004A00818)",
+      "count": 136
     },
     {
-      "act": "Veterans' Entitlements (Transitional Provisions and Consequential Amendments) Act 1986 (C2004A03269)",
+      "act": "Social Security Act 1991 (C2004A04121)",
+      "count": 116
+    },
+    {
+      "act": "Higher Education Support Act 2003 (C2004A01234)",
+      "count": 104
+    },
+    {
+      "act": "Telecommunications (Interception and Access) Act 1979 (C2004A02124)",
+      "count": 101
+    },
+    {
+      "act": "Home and Community Care Act 1985 (C2004A03223)",
       "count": 95
     },
     {
-      "act": "Social Security (Administration) Act 1999 (C2004A00580)",
-      "count": 85
-    },
-    {
       "act": "Competition and Consumer Act 2010 (C2004A00109)",
-      "count": 80
+      "count": 94
     },
     {
-      "act": "Telecommunications (Transitional Provisions and Consequential Amendments) Act 1997 (C2004A05157)",
-      "count": 66
+      "act": "Veterans' Entitlements Act 1986 (C2004A03268)",
+      "count": 89
     },
     {
-      "act": "Financial Framework Legislation Amendment Act (No. 2) 2012 (C2012A00082)",
+      "act": "Broadcasting Services Act 1992 (C2004A04401)",
+      "count": 76
+    },
+    {
+      "act": "Income Tax Assessment Act 1936 (C1936A00027)",
+      "count": 75
+    },
+    {
+      "act": "Taxation Administration Act 1953 (C1953A00001)",
+      "count": 75
+    },
+    {
+      "act": "Combatting Antisemitism, Hate and Extremism (Criminal and Migration Laws) Act 2026 (C2026A00002)",
       "count": 65
     },
     {
@@ -117,77 +146,109 @@
       "count": 60
     },
     {
-      "act": "Minerals Resource Rent Tax (Consequential Amendments and Transitional Provisions) Act 2012 (C2012A00014)",
-      "count": 59
-    },
-    {
-      "act": "A New Tax System (Family Assistance) Act 1999 (C2004A00490)",
+      "act": "Environment Protection and Biodiversity Conservation Act 1999 (C2004A00485)",
       "count": 58
     },
     {
-      "act": "Home and Community Care Act 1985 (C2004A03223)",
+      "act": "Families, Community Services and Indigenous Affairs and Other Legislation (2006 Budget and Other Measures) Act 2006 (C2006A00082)",
+      "count": 58
+    },
+    {
+      "act": "Fair Work Act 2009 (C2009A00028)",
       "count": 54
     },
     {
-      "act": "Telecommunications (Interception and Access) Act 1979 (C2004A02124)",
-      "count": 49
-    },
-    {
-      "act": "Radiocommunications (Transitional Provisions and Consequential Amendments) Act 1992 (C2004A04458)",
-      "count": 47
-    },
-    {
-      "act": "Nation-building Funds (Consequential Amendments) Act 2008 (C2008A00155)",
-      "count": 47
-    },
-    {
-      "act": "Combatting Antisemitism, Hate and Extremism (Criminal and Migration Laws) Act 2026 (C2026A00002)",
-      "count": 47
-    },
-    {
-      "act": "Customs Tariff (Anti-Dumping) Act 1975 (C2004A00298)",
+      "act": "Superannuation Industry (Supervision) Act 1993 (C2004A04633)",
       "count": 45
+    },
+    {
+      "act": "Telecommunications Act 1997 (C2004A05145)",
+      "count": 45
+    },
+    {
+      "act": "Governance Review Implementation (Treasury Portfolio Agencies) Act 2007 (C2007A00074)",
+      "count": 38
+    },
+    {
+      "act": "Law Enforcement (AFP Professional Standards and Related Measures) Act 2006 (C2006A00084)",
+      "count": 37
+    },
+    {
+      "act": "Farm Household Support Act 2014 (C2014A00012)",
+      "count": 36
     }
   ],
   "top_acts_by_mechanical_faults": [
     {
       "act": "Financial Framework Legislation Amendment Act (No. 2) 2012 (C2012A00082)",
-      "count": 37
+      "count": 49
+    },
+    {
+      "act": "Grape and Wine Legislation Amendment (Australian Grape and Wine Authority) Act 2013 (C2013A00136)",
+      "count": 26
+    },
+    {
+      "act": "Superannuation Industry (Supervision) Act 1993 (C2004A04633)",
+      "count": 18
     },
     {
       "act": "Fair Work Act 2009 (C2009A00028)",
-      "count": 15
+      "count": 17
+    },
+    {
+      "act": "Telecommunications (Transitional Provisions and Consequential Amendments) Act 1997 (C2004A05157)",
+      "count": 14
     },
     {
       "act": "Governance Review Implementation (Treasury Portfolio Agencies) Act 2007 (C2007A00074)",
       "count": 14
     },
     {
-      "act": "Parliamentary Retiring Allowances (Increases) Act 1971 (C1971A00075)",
+      "act": "Health Insurance Commission (Reform and Separation of Functions) Act 1997 (C2004A05252)",
+      "count": 13
+    },
+    {
+      "act": "Fair Work (Registered Organisations) Act 2009 (C2004A03679)",
+      "count": 12
+    },
+    {
+      "act": "Remuneration and Other Legislation Amendment Act 2011 (C2011A00075)",
+      "count": 11
+    },
+    {
+      "act": "Social Security Act 1991 (C2004A04121)",
       "count": 10
     },
     {
-      "act": "Telecommunications (Transitional Provisions and Consequential Amendments) Act 1997 (C2004A05157)",
-      "count": 10
+      "act": "Corporations Act 2001 (C2004A00818)",
+      "count": 9
     },
     {
       "act": "Industrial Relations (Consequential Provisions) Act 1988 (C2004A03680)",
       "count": 9
     },
     {
-      "act": "Social Security Act 1991 (C2004A04121)",
-      "count": 8
+      "act": "Export Finance and Insurance Corporation (Transitional Provisions and Consequential Amendments) Act 1991 (C2004A04224)",
+      "count": 9
     },
     {
       "act": "Income Tax Assessment Act 1997 (C2004A05138)",
+      "count": 9
+    },
+    {
+      "act": "Water Act 2007 (C2007A00137)",
       "count": 8
     },
     {
-      "act": "Corporations Act 2001 (C2004A00818)",
+      "act": "Freedom of Information Amendment (Reform) Act 2010 (C2010A00051)",
       "count": 7
     },
     {
-      "act": "Superannuation Industry (Supervision) Act 1993 (C2004A04633)",
+      "act": "Environmental Reform (Consequential Provisions) Act 1999 (C2004A00486)",
+      "count": 6
+    },
+    {
+      "act": "Australian Trade Commission (Transitional Provisions and Consequential Amendments) Act 1985 (C2004A03226)",
       "count": 6
     },
     {
@@ -195,35 +256,15 @@
       "count": 6
     },
     {
-      "act": "Water Act 2007 (C2007A00137)",
-      "count": 6
-    },
-    {
-      "act": "Remuneration and Other Legislation Amendment Act 2011 (C2011A00075)",
-      "count": 6
-    },
-    {
       "act": "Insolvency Law Reform Act 2016 (C2016A00011)",
       "count": 6
-    },
-    {
-      "act": "Parliamentary Retiring Allowances (Increases) Act 1967 (C1967A00092)",
-      "count": 5
     },
     {
       "act": "Safety, Rehabilitation and Compensation (Defence-related Claims) Act 1988 (C1988A00156)",
       "count": 5
     },
     {
-      "act": "Environmental Reform (Consequential Provisions) Act 1999 (C2004A00486)",
-      "count": 5
-    },
-    {
-      "act": "Australian Trade Commission (Transitional Provisions and Consequential Amendments) Act 1985 (C2004A03226)",
-      "count": 5
-    },
-    {
-      "act": "Export Finance and Insurance Corporation (Transitional Provisions and Consequential Amendments) Act 1991 (C2004A04224)",
+      "act": "Fair Work (Transitional Provisions and Consequential Amendments) Act 2009 (C2009A00055)",
       "count": 5
     },
     {
@@ -235,19 +276,7 @@
       "count": 5
     },
     {
-      "act": "Grape and Wine Legislation Amendment (Australian Grape and Wine Authority) Act 2013 (C2013A00136)",
-      "count": 5
-    },
-    {
-      "act": "Financial Sector Reform (Amendments and Transitional Provisions) Act (No. 1) 1999 (C2004A00435)",
-      "count": 4
-    },
-    {
-      "act": "Australian Sports Anti-Doping Authority (Consequential and Transitional Provisions) Act 2006 (C2006A00007)",
-      "count": 4
-    },
-    {
-      "act": "Families, Community Services and Indigenous Affairs and Other Legislation (2006 Budget and Other Measures) Act 2006 (C2006A00082)",
+      "act": "Defence Act 1903 (C1903A00020)",
       "count": 4
     }
   ]
