@@ -73,20 +73,66 @@ class AusLawPipelineTests(unittest.TestCase):
         self.assertEqual(rec_2027.status_as_of, ActStatus.REPEALED)
         self.assertIn("Future Repeal Act 2027", rec_2027.repeal_evidence)
 
-    def test_document_selection_prefers_latest_rectified_epub_per_volume(self) -> None:
+    def test_document_selection_prefers_v0_combined_epub_over_split_word_volumes(self) -> None:
         docs = [
+            {"Type": 0, "UniqueTypeNumber": 0, "VolumeNumber": 0, "Format": 3, "RectificationVersionNumber": 0},
             {"Type": 0, "UniqueTypeNumber": 0, "VolumeNumber": 1, "Format": 1, "RectificationVersionNumber": 0},
+            {"Type": 0, "UniqueTypeNumber": 0, "VolumeNumber": 2, "Format": 1, "RectificationVersionNumber": 0},
+        ]
+        chosen = select_primary_documents(docs, "2026-12-09")
+        self.assertEqual(len(chosen), 1)
+        self.assertEqual(chosen[0]["VolumeNumber"], 0)
+        self.assertEqual(chosen[0]["Format"], 3)
+
+        split_only = [
             {"Type": 0, "UniqueTypeNumber": 0, "VolumeNumber": 1, "Format": 3, "RectificationVersionNumber": 0, "Rectified": "2024-01-01T00:00:00"},
             {"Type": 0, "UniqueTypeNumber": 0, "VolumeNumber": 1, "Format": 3, "RectificationVersionNumber": 1, "Rectified": "2025-05-01T00:00:00"},
             {"Type": 0, "UniqueTypeNumber": 0, "VolumeNumber": 2, "Format": 1, "RectificationVersionNumber": 0},
         ]
-        chosen = select_primary_documents(docs, "2026-12-09")
-        self.assertEqual(len(chosen), 2)
-        self.assertEqual(chosen[0]["VolumeNumber"], 1)
-        self.assertEqual(chosen[0]["Format"], 3)
-        self.assertEqual(chosen[0]["RectificationVersionNumber"], 1)
-        self.assertEqual(chosen[1]["VolumeNumber"], 2)
-        self.assertEqual(chosen[1]["Format"], 1)
+        chosen_split = select_primary_documents(split_only, "2026-12-09")
+        self.assertEqual(len(chosen_split), 2)
+        self.assertEqual(chosen_split[0]["RectificationVersionNumber"], 1)
+        self.assertEqual(chosen_split[1]["Format"], 1)
+
+    def test_constitution_trailing_dot_placita_and_docx_nobreakhyphen(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            const_epub = _build_synthetic_epub(
+                root / "const.epub",
+                """
+                <p class="LongT">An Act to constitute the Commonwealth</p>
+                <p class="ActHead1">Chapter I—The Parliament</p>
+                <p class="ActHead5"><span class="CharSectno">51.</span> Legislative powers of the Parliament</p>
+                <p class="subsection">The Parliament shall have power to make laws with respect to:</p>
+                <p class="paragraph">(xxxi.) The acquisition of property on just terms;</p>
+                """,
+            )
+            parsed_const = parse_compilation_archives(
+                "C2004Q00685",
+                "C2013Q00005",
+                "Commonwealth of Australia Constitution Act",
+                [const_epub],
+            )
+            self.assertIn("/s/51/p/xxxi", parsed_const.provisions)
+
+            docx_path = root / "tax.docx"
+            word_xml = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                "<w:body>"
+                '<w:p><w:pPr><w:pStyle w:val="LongT"/></w:pPr><w:r><w:t>An Act about tax</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="ActHead5"/></w:pPr>'
+                '<w:r><w:rPr><w:rStyle w:val="CharSectno"/></w:rPr><w:t>353</w:t><w:noBreakHyphen/><w:t>1</w:t></w:r>'
+                '<w:r><w:tab/><w:t>What this Division is about</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="subsection"/></w:pPr>'
+                '<w:r><w:t>See section 353</w:t><w:noBreakHyphen/><w:t>1.</w:t></w:r></w:p>'
+                "</w:body></w:document>"
+            )
+            with zipfile.ZipFile(docx_path, "w") as zf:
+                zf.writestr("word/document.xml", word_xml.encode("utf-8"))
+            parsed_tax = parse_compilation_archives("C1953A00001", "C2026C00516", "Tax Act 1953", [docx_path])
+            self.assertIn("/s/353-1", parsed_tax.provisions)
+            self.assertIn("353-1", parsed_tax.provisions["/s/353-1"].text)
 
     def test_opc_parser_citations_and_endnote4_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

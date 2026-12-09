@@ -136,24 +136,7 @@ def select_primary_documents(
         vol = int(_pick(doc, "VolumeNumber", "volumeNumber") or 0)
         by_volume.setdefault((utn, vol), []).append(doc)
 
-    selected: list[dict[str, Any]] = []
-    for key in sorted(by_volume.keys()):
-        candidates = by_volume[key]
-        epubs = [
-            d
-            for d in candidates
-            if _pick(d, "Format", "format") in (3, "3", "Epub")
-            or str(_pick(d, "Extension", "extension") or "").lower() == ".epub"
-        ]
-        words = [
-            d
-            for d in candidates
-            if _pick(d, "Format", "format") in (1, "1", "Word")
-            or str(_pick(d, "Extension", "extension") or "").lower() == ".docx"
-        ]
-        pool = epubs if epubs else words
-        if not pool:
-            continue
+    def _pick_latest(pool: list[dict[str, Any]]) -> dict[str, Any]:
         in_window = [
             d
             for d in pool
@@ -162,14 +145,55 @@ def select_primary_documents(
         ]
         target_pool = in_window if in_window else pool
         target_pool.sort(
-            key=lambda d: int(_pick(d, "RectificationVersionNumber", "rectificationVersionNumber") or 0)
+            key=lambda d: int(
+                _pick(d, "RectificationVersionNumber", "rectificationVersionNumber") or 0
+            )
         )
-        chosen = dict(target_pool[-1])
-        chosen["_fallback_words"] = sorted(
-            words,
-            key=lambda d: int(_pick(d, "RectificationVersionNumber", "rectificationVersionNumber") or 0),
+        return dict(target_pool[-1])
+
+    def _is_epub(d: dict[str, Any]) -> bool:
+        return _pick(d, "Format", "format") in (3, "3", "Epub") or (
+            str(_pick(d, "Extension", "extension") or "").lower() == ".epub"
         )
-        selected.append(chosen)
+
+    def _is_word(d: dict[str, Any]) -> bool:
+        return _pick(d, "Format", "format") in (1, "1", "Word") or (
+            str(_pick(d, "Extension", "extension") or "").lower() == ".docx"
+        )
+
+    utns = sorted({utn for utn, _ in by_volume.keys()})
+    selected: list[dict[str, Any]] = []
+    for utn in utns:
+        v0_docs = by_volume.get((utn, 0), [])
+        v0_epubs = [d for d in v0_docs if _is_epub(d)]
+        if v0_epubs:
+            chosen = _pick_latest(v0_epubs)
+            v0_words = [d for d in v0_docs if _is_word(d)]
+            chosen["_fallback_words"] = sorted(
+                v0_words,
+                key=lambda d: int(
+                    _pick(d, "RectificationVersionNumber", "rectificationVersionNumber") or 0
+                ),
+            )
+            selected.append(chosen)
+            continue
+
+        vol_keys = sorted(k for k in by_volume.keys() if k[0] == utn)
+        for key in vol_keys:
+            candidates = by_volume[key]
+            epubs = [d for d in candidates if _is_epub(d)]
+            words = [d for d in candidates if _is_word(d)]
+            pool = epubs if epubs else words
+            if not pool:
+                continue
+            chosen = _pick_latest(pool)
+            chosen["_fallback_words"] = sorted(
+                words,
+                key=lambda d: int(
+                    _pick(d, "RectificationVersionNumber", "rectificationVersionNumber") or 0
+                ),
+            )
+            selected.append(chosen)
     return selected
 
 
@@ -335,18 +359,33 @@ class RegisterClient:
     def fetch_version_as_of(self, series_id: str, as_of_date: str) -> dict[str, Any] | None:
         url = f"{BASE_API_URL}/versions/find(titleid='{series_id}',asat={as_of_date})?$expand=documents"
         code, payload = self.get_json(url)
-        if code == 200 and payload:
+        if (
+            code == 200
+            and payload
+            and _pick(payload, "RegisterId", "registerId")
+            and (_pick(payload, "Documents", "documents") or [])
+        ):
             return payload
 
+        had_unregistered_current = bool(
+            code == 200 and payload and not (_pick(payload, "Documents", "documents") or [])
+        )
         for spec in ("Latest", "AsMade"):
             fb_url = (
                 f"{BASE_API_URL}/Versions/Find(titleId='{series_id}',"
                 f"asAtSpecification='{spec}')?$expand=documents"
             )
             fb_code, fb_payload = self.get_json(fb_url)
-            if fb_code == 200 and fb_payload:
+            if (
+                fb_code == 200
+                and fb_payload
+                and (_pick(fb_payload, "Documents", "documents") or [])
+            ):
                 start_raw = str(_pick(fb_payload, "Start", "start") or "")
                 if not start_raw or start_raw[:10] <= as_of_date:
+                    if had_unregistered_current:
+                        fb_payload = dict(fb_payload)
+                        fb_payload["HasUnincorporatedAmendments"] = True
                     return fb_payload
         return None
 

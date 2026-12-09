@@ -114,6 +114,8 @@ def collect_mechanical_faults(
             defs_by_section_term[(sec_root, d.normalized_term)].append(d.text)
 
         for (sec_root, norm_term), texts in sorted(defs_by_section_term.items()):
+            if len(norm_term) < 3 or norm_term.replace(".", "").isdigit():
+                continue
             unique_texts = list(dict.fromkeys(texts))
             if len(unique_texts) > 1:
                 raw_span = f"{norm_term} ({len(unique_texts)} distinct definitions in {sec_root})"

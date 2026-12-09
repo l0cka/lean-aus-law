@@ -385,6 +385,10 @@ def reconcile_target_path(target_act: ParsedAct | None, candidate_path: str | No
                     matches.append(p)
         if len(matches) == 1:
             return matches[0]
+        if segs[1].kind == SegmentKind.SECTION:
+            body_equiv = format_path(segs[1:])
+            if body_equiv in target_act.provisions:
+                return body_equiv
 
     if len(segs) == 2 and segs[0].kind == SegmentKind.SECTION and segs[1].kind == SegmentKind.PARAGRAPH:
         with_ss1 = f"/s/{segs[0].number}/ss/1/p/{segs[1].number}"
@@ -428,6 +432,9 @@ def extract_and_resolve_citations(
 
     for series_id in sorted(parsed_acts.keys()):
         act = parsed_acts[series_id]
+        src_is_amending_act = is_amending_like_title(normalize_act_title(act.act_title)) or (
+            "reform act" in normalize_act_title(act.act_title)
+        )
         for path_key in sorted(act.provisions.keys()):
             node = act.provisions[path_key]
             if node.status != ProvisionStatus.ACTIVE or not node.text:
@@ -517,6 +524,9 @@ def extract_and_resolve_citations(
                     )
 
                 sentence_has_external = bool(EXTERNAL_DOC_HINT_RE.search(sentence))
+
+                if src_is_amending_act and src_segs and src_segs[0].kind == SegmentKind.SCHEDULE:
+                    continue
 
                 for m in SCHEDULE_CLAUSE_INTERNAL_RE.finditer(sentence):
                     s_idx, e_idx = m.span()

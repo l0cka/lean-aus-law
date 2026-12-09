@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 from typing import Any
 
-from auslaw_pipeline.citations import TitleIndex
+from auslaw_pipeline.citations import TitleIndex, is_amending_like_title, normalize_act_title
 from auslaw_pipeline.models import (
     ActRecord,
     ActStatus,
@@ -170,10 +170,15 @@ def generate_lean_corpus_and_candidates(
 
     for sid in sorted(parsed_acts.keys()):
         act = parsed_acts[sid]
+        act_is_amending = is_amending_like_title(normalize_act_title(act.act_title)) or (
+            "reform act" in normalize_act_title(act.act_title)
+        )
         pmap = path_to_idx_by_act[sid]
         reg_url = f"https://www.legislation.gov.au/{act.compilation_id}"
         for pkey in sorted(act.provisions.keys()):
             pnode = act.provisions[pkey]
+            if act_is_amending and pkey.startswith("/sch/"):
+                continue
             if pnode.status == ProvisionStatus.ACTIVE and pnode.sibling_count > 1:
                 raw_span = pnode.heading or pkey
                 fid = make_fault_id(

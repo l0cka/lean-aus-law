@@ -184,7 +184,8 @@ def _is_bold_italic_span(el: ET.Element) -> bool:
 def _extract_p_block(p_el: ET.Element) -> _Block:
     style = (p_el.attrib.get("class") or "").strip()
     full_text = _clean_text("".join(p_el.itertext()))
-    sect_no = ""
+    sect_no_parts: list[str] = []
+    taking_sect = False
     leading_term_parts: list[str] = []
     taking_leading = True
     asterisk_terms: list[str] = []
@@ -196,8 +197,14 @@ def _extract_p_block(p_el: ET.Element) -> _Block:
     for child in p_el:
         c_cls = child.attrib.get("class", "")
         c_txt = _clean_text("".join(child.itertext()))
-        if "CharSectno" in c_cls and not sect_no and c_txt:
-            sect_no = c_txt
+        if "CharSectno" in c_cls and c_txt:
+            if not sect_no_parts or taking_sect:
+                sect_no_parts.append(c_txt)
+                taking_sect = True
+        elif taking_sect and c_txt in ("-", "\u2011", "."):
+            sect_no_parts.append("-")
+        elif taking_sect and c_txt:
+            taking_sect = False
         if taking_leading and c_txt:
             if _is_bold_italic_span(child):
                 leading_term_parts.append(c_txt)
@@ -211,10 +218,16 @@ def _extract_p_block(p_el: ET.Element) -> _Block:
         tail = child.tail or ""
         if taking_leading and tail.strip():
             taking_leading = False
+        if taking_sect and tail.strip():
+            if tail.strip() in ("-", "\u2011"):
+                sect_no_parts.append("-")
+            else:
+                taking_sect = False
         raw_child_end = "".join(child.itertext())
-        combined_end = (raw_child_end + tail)
+        combined_end = raw_child_end + tail
         prev_ended_star = combined_end.endswith("*")
 
+    sect_no = "".join(sect_no_parts).replace("\u2011", "-").strip().rstrip(".")
     leading_term = _clean_text(" ".join(leading_term_parts))
     return _Block(
         style=style,
@@ -283,7 +296,8 @@ def _iter_docx_blocks(raw_xml: bytes) -> list[_Block]:
             if pstyle is not None:
                 style = pstyle.attrib.get(f"{ns_w}val", "")
         texts: list[str] = []
-        sect_no = ""
+        sect_no_parts: list[str] = []
+        taking_sect = False
         leading_parts: list[str] = []
         taking_leading = True
         asterisk_terms: list[str] = []
@@ -299,11 +313,26 @@ def _iter_docx_blocks(raw_xml: bytes) -> list[_Block]:
                     rstyle = rs.attrib.get(f"{ns_w}val", "")
                 is_b = rpr.find(f"{ns_w}b") is not None or "Bold" in rstyle
                 is_i = rpr.find(f"{ns_w}i") is not None or "Italic" in rstyle
-            rtxt = "".join(t.text or "" for t in run.findall(f"{ns_w}t"))
+            run_pieces: list[str] = []
+            for rchild in run:
+                rtag = _local_tag(rchild)
+                if rtag == "t":
+                    run_pieces.append(rchild.text or "")
+                elif rtag == "nobreakhyphen":
+                    run_pieces.append("-")
+                elif rtag in ("tab", "br"):
+                    run_pieces.append(" ")
+            rtxt = "".join(run_pieces)
             texts.append(rtxt)
             clean_r = _clean_text(rtxt)
-            if rstyle == "CharSectno" and not sect_no and clean_r:
-                sect_no = clean_r
+            if rstyle == "CharSectno" and clean_r:
+                if not sect_no_parts or taking_sect:
+                    sect_no_parts.append(clean_r)
+                    taking_sect = True
+            elif taking_sect and clean_r in ("-", "\u2011"):
+                sect_no_parts.append("-")
+            elif taking_sect and clean_r:
+                taking_sect = False
             if taking_leading and clean_r:
                 if is_b and is_i:
                     leading_parts.append(clean_r)
@@ -314,6 +343,7 @@ def _iter_docx_blocks(raw_xml: bytes) -> list[_Block]:
                 if 1 < len(tc) <= 80 and any(ch.isalpha() for ch in tc):
                     asterisk_terms.append(tc)
             prev_star = rtxt.endswith("*")
+        sect_no = "".join(sect_no_parts).replace("\u2011", "-").strip().rstrip(".")
         return _Block(
             style=style,
             text=_clean_text("".join(texts)),
@@ -349,24 +379,38 @@ def _iter_docx_blocks(raw_xml: bytes) -> list[_Block]:
     return blocks
 
 
-def extract_blocks_from_archive(archive_path: Path) -> list[_Block]:
-    blocks: list[_Block] = []
+def _natural_sort_key(name: str) -> list[int | str]:
+    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"([0-9]+)", name)]
+
+
+def extract_block_streams_from_archive(archive_path: Path) -> list[list[_Block]]:
     suffix = archive_path.suffix.lower()
     with zipfile.ZipFile(archive_path) as zf:
         names = zf.namelist()
         if suffix == ".docx" or "word/document.xml" in names:
-            return _iter_docx_blocks(zf.read("word/document.xml"))
+            return [_iter_docx_blocks(zf.read("word/document.xml"))]
         html_entries = sorted(
-            n
-            for n in names
-            if n.lower().endswith((".xhtml", ".html", ".htm"))
-            and "toc" not in Path(n).name.lower()
-            and "nav" not in Path(n).name.lower()
+            (
+                n
+                for n in names
+                if n.lower().endswith((".xhtml", ".html", ".htm"))
+                and "toc" not in Path(n).name.lower()
+                and "nav" not in Path(n).name.lower()
+            ),
+            key=_natural_sort_key,
         )
+        streams: list[list[_Block]] = []
         for entry in html_entries:
             root = _parse_xhtml_bytes(zf.read(entry))
-            blocks.extend(_iter_xhtml_blocks(root))
-    return blocks
+            streams.append(_iter_xhtml_blocks(root))
+        return streams
+
+
+def extract_blocks_from_archive(archive_path: Path) -> list[_Block]:
+    out: list[_Block] = []
+    for stream in extract_block_streams_from_archive(archive_path):
+        out.extend(stream)
+    return out
 
 
 def _map_en4_label_to_path(label: str) -> str | None:
@@ -632,10 +676,13 @@ class _ActBuilder:
             return True
 
         sec_num = block.sect_no
-        if not sec_num and style in ("ActHead5", "SectHead", "Section", "Heading5"):
-            m_num = RE_LEADING_NUM.match(txt)
-            if m_num:
-                sec_num = m_num.group(1)
+        m_lead = RE_LEADING_NUM.match(txt)
+        if m_lead:
+            lead_num = m_lead.group(1).rstrip(".")
+            if not sec_num and style in ("ActHead5", "SectHead", "Section", "Heading5"):
+                sec_num = lead_num
+            elif sec_num and lead_num.startswith(sec_num + "-"):
+                sec_num = lead_num
         if sec_num:
             sec_num = sec_num.rstrip(".")
             if self.is_constitution and not self.in_constitution_proper and not sch_root:
@@ -822,7 +869,7 @@ class _ActBuilder:
                             else SegmentKind.SUBSECTION
                         )
                     )
-                    self._set_sub_level(sub_kind, m_des.group(1), txt, block.asterisk_terms)
+                    self._set_sub_level(sub_kind, m_des.group(1).rstrip("."), txt, block.asterisk_terms)
                 else:
                     if self.unit_base is not None and not self.sub_stack:
                         self.current_path = format_path(self.unit_base)
@@ -832,7 +879,7 @@ class _ActBuilder:
             if style == "Subitem" and not in_quoted_amendment:
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
-                    self._set_sub_level(SegmentKind.SUBITEM, m_des.group(1), txt, block.asterisk_terms)
+                    self._set_sub_level(SegmentKind.SUBITEM, m_des.group(1).rstrip("."), txt, block.asterisk_terms)
                 else:
                     self._append_text_to_current(txt, block.asterisk_terms)
                 continue
@@ -852,7 +899,7 @@ class _ActBuilder:
             if style in ("paragraph", "Para") and not in_quoted_amendment:
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
-                    self._set_sub_level(SegmentKind.PARAGRAPH, m_des.group(1), txt, block.asterisk_terms)
+                    self._set_sub_level(SegmentKind.PARAGRAPH, m_des.group(1).rstrip("."), txt, block.asterisk_terms)
                 else:
                     self._append_text_to_current(txt, block.asterisk_terms)
                 continue
@@ -861,7 +908,7 @@ class _ActBuilder:
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
                     self._set_sub_level(
-                        SegmentKind.SUBPARAGRAPH, m_des.group(1), txt, block.asterisk_terms
+                        SegmentKind.SUBPARAGRAPH, m_des.group(1).rstrip("."), txt, block.asterisk_terms
                     )
                 else:
                     self._append_text_to_current(txt, block.asterisk_terms)
@@ -871,7 +918,7 @@ class _ActBuilder:
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
                     self._set_sub_level(
-                        SegmentKind.SUBSUBPARAGRAPH, m_des.group(1), txt, block.asterisk_terms
+                        SegmentKind.SUBSUBPARAGRAPH, m_des.group(1).rstrip("."), txt, block.asterisk_terms
                     )
                 else:
                     self._append_text_to_current(txt, block.asterisk_terms)
@@ -881,7 +928,7 @@ class _ActBuilder:
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
                     self._set_sub_level(
-                        SegmentKind.SUBSUBSUBPARAGRAPH, m_des.group(1), txt, block.asterisk_terms
+                        SegmentKind.SUBSUBSUBPARAGRAPH, m_des.group(1).rstrip("."), txt, block.asterisk_terms
                     )
                 else:
                     self._append_text_to_current(txt, block.asterisk_terms)
@@ -916,8 +963,8 @@ def parse_compilation_archives(
         act_title=act_title,
     )
     for archive_path in archive_paths:
-        blocks = extract_blocks_from_archive(archive_path)
-        builder.consume_blocks(blocks)
+        for stream in extract_block_streams_from_archive(archive_path):
+            builder.consume_blocks(stream)
     return builder.finalize()
 
 
