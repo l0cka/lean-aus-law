@@ -199,7 +199,8 @@ class AusLawPipelineTests(unittest.TestCase):
                 <p class="paragraphsub-sub">(A) the first criterion; and</p>
                 <p class="paragraphsub-sub">(B) a law referred to in sub-subparagraph (A).</p>
                 <p class="ActHead5"><span class="CharSectno">10</span> Coordinated external refs</p>
-                <p class="subsection">(1) A practitioner appointed under section 453B of that Act or covered by section 98A or 100 of that Act or section 105 of the ART Act.</p>
+                <p class="subsection">(1) A practitioner appointed under section 453B of that Act or covered by section 98A or 100 of that Act or section 105 of the ART Act or section 64 of the Criminal Code Act 1913.</p>
+                <p class="subsection">(3) Subject to paragraph 5(2)(b) or (2)(b), this applies.</p>
                 <p class="subsection">(2) During the interim period, the other Act has effect as if subsection 24(1) had been substituted:</p>
                 <p class="subsection">(1) Substituted text that must not collide with subsection (1).</p>
                 <p class="ActHead6">Schedule 1—Privacy Principles</p>
@@ -228,8 +229,10 @@ class AusLawPipelineTests(unittest.TestCase):
             )
             assert rec is not None
             cits = extract_and_resolve_citations({"C2022A00001": parsed}, TitleIndex([rec]))
-            self.assertEqual(len(cits), 1)
-            self.assertEqual(cits[0].target_path, "/s/5/ss/2/p/b/sp/ii/ssp/A")
+            self.assertEqual(
+                sorted(c.target_path for c in cits),
+                ["/s/5/ss/2/p/b", "/s/5/ss/2/p/b", "/s/5/ss/2/p/b/sp/ii/ssp/A"],
+            )
 
     def test_opc_parser_citations_and_endnote4_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -692,25 +692,25 @@ def _parse_coordinated_desigs(
             break
         if (
             nxt.base is None
-            and len(nxt.parens) == 1
             and first.base is not None
-            and len(first.parens) >= 1
+            and 1 <= len(nxt.parens) <= len(first.parens)
         ):
+            keep_n = len(first.parens) - len(nxt.parens)
             nxt = ParsedDesig(
                 base=first.base,
-                parens=first.parens[:-1] + nxt.parens,
+                parens=first.parens[:keep_n] + nxt.parens,
                 start=nxt.start,
                 end=nxt.end,
             )
         elif (
             nxt.base is None
-            and len(nxt.parens) == 1
             and first.base is None
-            and len(first.parens) >= 2
+            and 1 <= len(nxt.parens) < len(first.parens)
         ):
+            keep_n = len(first.parens) - len(nxt.parens)
             nxt = ParsedDesig(
                 base=None,
-                parens=first.parens[:-1] + nxt.parens,
+                parens=first.parens[:keep_n] + nxt.parens,
                 start=nxt.start,
                 end=nxt.end,
             )
@@ -775,6 +775,12 @@ def _parse_qualifier(
         match = title_index.match_tokens(tokens, idx + 1)
         if match is not None:
             hit, end_i = match
+            if (
+                end_i < len(tokens)
+                and tokens[end_i].low == "act"
+                and hit[0].name == "Criminal Code Act 1995"
+            ):
+                return "external_unknown", opt_sch, None, end_i + 1
             return "external_known", opt_sch, hit, end_i
         if _looks_like_external_title_phrase(tokens, idx + 1):
             return "external_unknown", opt_sch, None, idx + 1
@@ -836,8 +842,11 @@ def _classify_context(
     if segs:
         sec_path = format_path(segs[:2]) if segs[0].kind == SegmentKind.SCHEDULE and len(segs) >= 2 else format_path(segs[:1])
         snode = act.provisions.get(sec_path)
-        if snode is not None and snode.heading and TRANSITIONAL_HEADING_RE.search(snode.heading):
-            return "transitional"
+        if snode is not None and snode.heading:
+            if TRANSITIONAL_HEADING_RE.search(snode.heading) or re.search(
+                r"\bcommencement\b", snode.heading, re.IGNORECASE
+            ):
+                return "transitional"
     if HISTORICAL_SENTENCE_RE.search(sentence):
         return "transitional"
     return "operative"
