@@ -36,7 +36,7 @@ ORDINAL_SCHEDULE_WORDS: dict[str, str] = {
 
 RE_ENTITY = re.compile(r"&([A-Za-z][A-Za-z0-9]+);")
 RE_SCHEDULE = re.compile(
-    r"^(?:Schedule\s+([0-9]+[A-Za-z0-9.\-]*)|The\s+Schedule\b|"
+    r"^(?:Schedule\s+([0-9]+[A-Za-z0-9.\-]*)\b|The\s+Schedule\b|Schedule\s*[—–\-]|"
     r"(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth)\s+Schedule\b)",
     re.IGNORECASE,
 )
@@ -688,7 +688,17 @@ class _ActBuilder:
             if self.is_constitution and not self.in_constitution_proper and not sch_root:
                 self.unit_base = (Segment(SegmentKind.CLAUSE, sec_num),)
             else:
-                self.unit_base = sch_root + (Segment(SegmentKind.SECTION, sec_num),)
+                cand_base = sch_root + (Segment(SegmentKind.SECTION, sec_num),)
+                cand_path = format_path(cand_base)
+                if (
+                    sch_root
+                    and len(self.container_stack) > 1
+                    and cand_path in self.parsed.provisions
+                    and self.parsed.provisions[cand_path].container_path != format_path(tuple(self.container_stack))
+                ):
+                    self.unit_base = tuple(self.container_stack) + (Segment(SegmentKind.CLAUSE, sec_num),)
+                else:
+                    self.unit_base = cand_base
                 if sch_root:
                     self.parsed.schedule_uses_sections.add(sch_root[0].number)
             self.sub_stack = []
@@ -790,6 +800,8 @@ class _ActBuilder:
         in_endnotes = False
         in_endnote_4 = False
         in_quoted_amendment = False
+        in_penalty = False
+        in_specials = False
 
         for block in blocks:
             style = block.style
@@ -812,6 +824,8 @@ class _ActBuilder:
 
             if style.startswith("ENotesHeading") or style in ("NotesHeading1", "NotesHeading2"):
                 in_endnotes = True
+                in_penalty = False
+                in_specials = False
                 low_t = txt.lower()
                 if "endnote 4" in low_t or "amendment history" in low_t or "table of amendments" in low_t:
                     in_endnote_4 = True
@@ -837,6 +851,16 @@ class _ActBuilder:
                 continue
             in_quoted_amendment = False
 
+            if style == "Specials":
+                in_specials = True
+                self._append_text_to_current(txt, block.asterisk_terms)
+                continue
+
+            if style == "Penalty":
+                in_penalty = True
+                self._append_text_to_current(txt, block.asterisk_terms)
+                continue
+
             if (
                 style.startswith("ActHead")
                 or style.startswith("Heading")
@@ -850,14 +874,22 @@ class _ActBuilder:
                     "Section",
                 )
             ):
+                in_penalty = False
+                in_specials = False
                 if self._handle_heading(block):
                     continue
 
+            if in_specials:
+                self._append_text_to_current(txt, block.asterisk_terms)
+                continue
+
             if style == "Definition":
+                in_penalty = False
                 self._handle_definition(block)
                 continue
 
             if style in ("subsection", "Subsect") and not in_quoted_amendment:
+                in_penalty = False
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
                     sub_kind = (
@@ -877,6 +909,7 @@ class _ActBuilder:
                 continue
 
             if style == "Subitem" and not in_quoted_amendment:
+                in_penalty = False
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
                     self._set_sub_level(SegmentKind.SUBITEM, m_des.group(1).rstrip("."), txt, block.asterisk_terms)
@@ -885,14 +918,25 @@ class _ActBuilder:
                 continue
 
             if style == "subsection2":
+                in_penalty = False
                 if self.unit_base is not None:
                     keep = [
                         s
                         for s in self.sub_stack
-                        if s.kind in (SegmentKind.SUBSECTION, SegmentKind.SUBCLAUSE, SegmentKind.SUBITEM)
+                        if s.kind
+                        in (
+                            SegmentKind.SUBSECTION,
+                            SegmentKind.SUBCLAUSE,
+                            SegmentKind.SUBITEM,
+                            SegmentKind.DEFINITION,
+                        )
                     ]
                     self.sub_stack = keep
                     self.current_path = format_path(self.unit_base + tuple(self.sub_stack))
+                self._append_text_to_current(txt, block.asterisk_terms)
+                continue
+
+            if in_penalty:
                 self._append_text_to_current(txt, block.asterisk_terms)
                 continue
 

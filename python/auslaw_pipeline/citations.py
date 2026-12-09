@@ -85,6 +85,11 @@ EXTERNAL_DOC_HINT_RE = re.compile(
     r"Act\s+(?:18|19|20)[0-9]{2}|"
     r"Regulations?\s+(?:19|20)[0-9]{2}|"
     r"Rules?\s+(?:19|20)[0-9]{2}|"
+    r"GST\s+Act|Corporations\s+Act|Social\s+Security\s+Act|"
+    r"Income\s+Tax\s+Assessment\s+Act|Taxation\s+Administration\s+Act|"
+    r"ITAA\s+19(?:36|97)|Family\s+Assistance\s+(?:Administration\s+)?Act|"
+    r"Bankruptcy\s+Act|Fair\s+Work\s+Act|ASIC\s+Act|Privacy\s+Act|"
+    r"Veterans'\s+Entitlements\s+Act|Aged\s+Care\s+Act|"
     r"Constitution|"
     r"Criminal\s+Code|"
     r"Australian\s+Consumer\s+Law|"
@@ -94,8 +99,8 @@ EXTERNAL_DOC_HINT_RE = re.compile(
 
 EXTERNAL_PROVISION_REF_RE = re.compile(
     r"\b(section|subsection|paragraph|subparagraph|clause|subclause|Schedule)\s+"
-    r"([0-9]+[A-Za-z0-9.\-]*(?:\([0-9A-Za-z.\-]+\)){0,4})"
-    r"(?:\s+of\s+Schedule\s+([0-9]+[A-Za-z0-9.\-]*))?"
+    r"([0-9]+[A-Za-z0-9.\-]*(?:\([0-9A-Za-z.\-]+\)){0,4})(?!\()"
+    r"(?:\s+(?:of|in)\s+Schedule\s+([0-9]+[A-Za-z0-9.\-]*))?"
     r"\s+(?:of|to)\s+the\s+"
     r"([A-Z][A-Za-z0-9 ,()'\-\u2019]{1,110}?\s+"
     r"(?:Act(?:\s+\(No\.\s*[0-9]+\))?\s+(?:18|19|20)[0-9]{2}"
@@ -115,9 +120,9 @@ STANDALONE_ACT_REF_RE = re.compile(
 
 EXPLICIT_INTERNAL_RE = re.compile(
     r"\b(section|subsection|paragraph|subparagraph)\s+"
-    r"([0-9]+[A-Za-z0-9.\-]*(?:\([0-9A-Za-z.\-]+\)){0,4})"
-    r"(?:\s+of\s+(this\s+Act|Schedule\s+[0-9]+[A-Za-z0-9.\-]*))?"
-    r"(?!\s*(?:of|to)\s+(?:the\b|that\b|an?\b|any\b|another\b|such\b|each\b|either\b|Part\b|Division\b|Schedule\b))"
+    r"([0-9]+[A-Za-z0-9.\-]*(?:\([0-9A-Za-z.\-]+\)){0,4})(?!\()"
+    r"(?:\s+(?:of|in)\s+(this\s+Act|Schedule\s+[0-9]+[A-Za-z0-9.\-]*))?"
+    r"(?!\s*(?:of|to|in)\s+(?:the\b|that\b|an?\b|any\b|another\b|such\b|each\b|either\b|Part\b|Division\b|Schedule\b))"
     r"(?!\s*[-–—]\s*[0-9])"
 )
 
@@ -239,9 +244,13 @@ def _build_explicit_path(
 
     if kw == "paragraph":
         if len(parens) == 1:
+            if parens[0].isdigit():
+                return None
             segs.append(Segment(SegmentKind.PARAGRAPH, parens[0]))
             return format_path(tuple(segs))
         if len(parens) == 2:
+            if parens[1].isdigit():
+                return None
             segs.append(Segment(sub_kind, parens[0]))
             segs.append(Segment(SegmentKind.PARAGRAPH, parens[1]))
             return format_path(tuple(segs))
@@ -390,6 +399,11 @@ def reconcile_target_path(target_act: ParsedAct | None, candidate_path: str | No
             if body_equiv in target_act.provisions:
                 return body_equiv
 
+    if len(segs) == 1 and segs[0].kind == SegmentKind.SECTION and "-" in segs[0].number:
+        left_s, right_s = segs[0].number.split("-", 1)
+        if f"/s/{left_s}" in target_act.provisions and f"/s/{right_s}" in target_act.provisions:
+            return f"/s/{left_s}"
+
     if len(segs) == 2 and segs[0].kind == SegmentKind.SECTION and segs[1].kind == SegmentKind.PARAGRAPH:
         with_ss1 = f"/s/{segs[0].number}/ss/1/p/{segs[1].number}"
         if with_ss1 in target_act.provisions:
@@ -475,7 +489,7 @@ def extract_and_resolve_citations(
                         continue
                     target_rec, is_hist, root_pref = hit
                     if opt_sch:
-                        root_pref = (Segment(SegmentKind.SCHEDULE, opt_sch),)
+                        root_pref = (Segment(SegmentKind.SCHEDULE, opt_sch.rstrip(".")),)
                     t_parsed = parsed_acts.get(target_rec.series_id)
                     cand_path = _build_explicit_path(kind_w, desig, root_pref)
                     final_path = reconcile_target_path(t_parsed, cand_path)
@@ -537,7 +551,7 @@ def extract_and_resolve_citations(
                         continue
                     if _has_historical_or_foreign_guard(sentence, s_idx, e_idx):
                         continue
-                    kind_w, desig, sch_no = m.group(1), m.group(2), m.group(3)
+                    kind_w, desig, sch_no = m.group(1), m.group(2), m.group(3).rstrip(".")
                     cand_path = _build_explicit_path(
                         kind_w,
                         desig,
@@ -574,7 +588,7 @@ def extract_and_resolve_citations(
                         continue
                     root_pref: tuple[Segment, ...] = ()
                     if qualifier.lower().startswith("schedule "):
-                        sch_n = qualifier.split()[1]
+                        sch_n = qualifier.split()[1].rstrip(".")
                         root_pref = (Segment(SegmentKind.SCHEDULE, sch_n),)
                     elif qualifier.lower() == "this act":
                         root_pref = ()

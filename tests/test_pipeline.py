@@ -134,6 +134,57 @@ class AusLawPipelineTests(unittest.TestCase):
             self.assertIn("/s/353-1", parsed_tax.provisions)
             self.assertIn("353-1", parsed_tax.provisions["/s/353-1"].text)
 
+    def test_penalty_specials_and_non_backtracking_paragraph_regex(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epub = _build_synthetic_epub(
+                root / "reg.epub",
+                """
+                <p class="LongT">An Act regulating vehicles</p>
+                <p class="ActHead5"><span class="CharSectno">43</span> Offence</p>
+                <p class="subsection">(1) A person commits an offence if:</p>
+                <p class="paragraph">(a) given a notice; and</p>
+                <p class="paragraph">(b) fails to comply with paragraph 9(1)(a) of the GST Act.</p>
+                <p class="Penalty">Penalty:</p>
+                <p class="paragraph">(a) if body corporate—200 penalty units; or</p>
+                <p class="paragraph">(b) otherwise—40 penalty units.</p>
+                <p class="ActHead5"><span class="CharSectno">56</span> Secrecy</p>
+                <p class="subsection">(1) In this section:</p>
+                <p class="Definition"><span class="CharBoldItalic">protected document</span> means:</p>
+                <p class="paragraph">(a) an entity document;</p>
+                <p class="subsection2">other than:</p>
+                <p class="paragraph">(da) a public document.</p>
+                <p class="ActHead6">Schedule—Resumption</p>
+                <p class="ActHead2">Part 1—Declarations</p>
+                <p class="ActHead5">1 Pre-acquisition declarations</p>
+                <p class="subsection">(1) First schedule clause.</p>
+                <p class="ActHead2">Part 2—Compensation</p>
+                <p class="ActHead5">1 Basis of compensation</p>
+                <p class="subsection">(1) Second schedule clause.</p>
+                """,
+            )
+            parsed = parse_compilation_archives("C2018A00163", "C2025C00016", "Vehicle Act 2018", [epub])
+            self.assertEqual(parsed.provisions["/s/43/ss/1/p/a"].sibling_count, 1)
+            self.assertIn("/s/56/ss/1/def/protected_document/p/da", parsed.provisions)
+            self.assertNotIn("/s/56/ss/1/p/da", parsed.provisions)
+            self.assertEqual(parsed.provisions["/sch/1/s/1/ss/1"].sibling_count, 1)
+            self.assertEqual(parsed.provisions["/sch/1/pt/2/cl/1/scl/1"].sibling_count, 1)
+            rec = compute_act_record_as_of(
+                {
+                    "id": "C2018A00163",
+                    "name": "Vehicle Act 2018",
+                    "makingDate": "2018-01-01T00:00:00",
+                    "collection": "Act",
+                    "seriesType": "Act",
+                    "isPrincipal": True,
+                    "status": "InForce",
+                },
+                "2026-12-09",
+            )
+            assert rec is not None
+            cits = extract_and_resolve_citations({"C2018A00163": parsed}, TitleIndex([rec]))
+            self.assertEqual(cits, [])
+
     def test_opc_parser_citations_and_endnote4_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
