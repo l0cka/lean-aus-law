@@ -16,34 +16,34 @@ def sampleProvs : ProvTree :=
     { pathIdx := 20, status := .repealed, siblingCount := 1 }
     (.node .leaf { pathIdx := 30, status := .active, siblingCount := 2 } .leaf)
 
-theorem sample_acts_valid : isValidActTree sampleActs = true := by
-  decide
+theorem sample_acts_valid : isValidActTree sampleActs = true :=
+  rfl
 
-theorem sample_provs_valid : isValidProvTree sampleProvs = true := by
-  decide
+theorem sample_provs_valid : isValidProvTree sampleProvs = true :=
+  rfl
 
 theorem sample_valid_ref_not_dangling :
     isDanglingInTargetAct sampleProvs
-      { refId := 1, sourceActIdx := 1, sourcePathIdx := 10, targetActIdx := 1, targetPathIdx := 10 } = false := by
-  decide
+      { refId := 1, sourceActIdx := 1, sourcePathIdx := 10, targetActIdx := 1, targetPathIdx := 10 } = false :=
+  rfl
 
 theorem sample_missing_ref_dangling :
     isDanglingInTargetAct sampleProvs
-      { refId := 2, sourceActIdx := 1, sourcePathIdx := 10, targetActIdx := 1, targetPathIdx := 99 } = true := by
-  decide
+      { refId := 2, sourceActIdx := 1, sourcePathIdx := 10, targetActIdx := 1, targetPathIdx := 99 } = true :=
+  rfl
 
 theorem sample_repealed_prov_detected :
     isRepealedProvisionInAct sampleProvs
-      { refId := 3, sourceActIdx := 1, sourcePathIdx := 10, targetActIdx := 1, targetPathIdx := 20 } = true := by
-  decide
+      { refId := 3, sourceActIdx := 1, sourcePathIdx := 10, targetActIdx := 1, targetPathIdx := 20 } = true :=
+  rfl
 
 theorem sample_repealed_act_detected :
     isRepealedActTarget sampleActs
-      { refId := 4, sourceActIdx := 1, sourcePathIdx := 10, targetActIdx := 2, targetPathIdx := 10 } = true := by
-  decide
+      { refId := 4, sourceActIdx := 1, sourcePathIdx := 10, targetActIdx := 2, targetPathIdx := 10 } = true :=
+  rfl
 
 theorem sample_duplicate_sibling_detected :
-    hasDuplicateSibling sampleProvs 30 = true := by
-  decide
+    hasDuplicateSibling sampleProvs 30 = true :=
+  rfl
 
 end AusLaw.SmokeTest

@@ -134,8 +134,8 @@ def generate_lean_corpus_and_candidates(
         "namespace AusLaw.Index.Acts\n\n"
         "open AusLaw.Kernel\n\n"
         f"{acts_tree_code}\n"
-        "theorem register_acts_valid : isValidActTree registerActs = true := by\n"
-        "  decide\n\n"
+        "theorem register_acts_valid : isValidActTree registerActs = true :=\n"
+        "  rfl\n\n"
         "end AusLaw.Index.Acts\n",
         encoding="utf-8",
     )
@@ -159,8 +159,8 @@ def generate_lean_corpus_and_candidates(
             f"namespace {mod_name}\n\n"
             "open AusLaw.Kernel\n\n"
             f"{prov_tree_code}\n"
-            "theorem provs_valid : isValidProvTree provs = true := by\n"
-            "  decide\n\n"
+            "theorem provs_valid : isValidProvTree provs = true :=\n"
+            "  rfl\n\n"
             f"end {mod_name}\n",
             encoding="utf-8",
         )
@@ -195,7 +195,7 @@ def generate_lean_corpus_and_candidates(
                     f"theorem {thm_local} :\n"
                     f"    isValidProvTree AusLaw.Acts.{sid}.provs = true ∧\n"
                     f"    hasDuplicateSibling AusLaw.Acts.{sid}.provs {pidx} = true :=\n"
-                    f"  ⟨AusLaw.Acts.{sid}.provs_valid, by decide⟩\n"
+                    f"  ⟨AusLaw.Acts.{sid}.provs_valid, rfl⟩\n"
                 )
                 frec = FaultRecord(
                     fault_id=fid,
@@ -255,7 +255,7 @@ def generate_lean_corpus_and_candidates(
                 f"theorem {thm_local} :\n"
                 f"    isValidActTree AusLaw.Index.Acts.registerActs = true ∧\n"
                 f"    isRepealedActTarget AusLaw.Index.Acts.registerActs {lean_ref} = true :=\n"
-                f"  ⟨AusLaw.Index.Acts.register_acts_valid, by decide⟩\n"
+                f"  ⟨AusLaw.Index.Acts.register_acts_valid, rfl⟩\n"
             )
             ev = (
                 f"Target '{target_meta.name}' ({tsid}) has status {target_meta.status_as_of.value} "
@@ -337,7 +337,7 @@ def generate_lean_corpus_and_candidates(
             f"theorem {thm_local} :\n"
             f"    isValidProvTree AusLaw.Acts.{tsid}.provs = true ∧\n"
             f"    {pred_fn} AusLaw.Acts.{tsid}.provs {lean_ref} = true :=\n"
-            f"  ⟨AusLaw.Acts.{tsid}.provs_valid, by decide⟩\n"
+            f"  ⟨AusLaw.Acts.{tsid}.provs_valid, rfl⟩\n"
         )
         frec = FaultRecord(
             fault_id=fid,

@@ -27,7 +27,7 @@ uv pip install --python "${ROOT_DIR}/.venv/bin/python" -e ".[dev]"
 lake build AusLaw auslaw-verify AusLawGen auslaw-audit
 
 VERIFIED_JSON="${ROOT_DIR}/data/snapshots/${SNAPSHOT_DATE}/verified_theorems.json"
-"${ROOT_DIR}/.lake/build/bin/auslaw-audit" AusLawGen "${VERIFIED_JSON}"
+lake exe auslaw-audit AusLawGen "${VERIFIED_JSON}"
 
 "${ROOT_DIR}/.venv/bin/python" -m auslaw_pipeline.cli --root "${ROOT_DIR}" export \
   --as-of "${SNAPSHOT_DATE}" \

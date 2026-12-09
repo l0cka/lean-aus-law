@@ -2,7 +2,7 @@
 
 Formal structural verification and mechanical defect auditing for **Australian Commonwealth legislation**, inspired by [`lexifina/lean-us-law`](https://github.com/lexifina/lean-us-law).
 
-`lean-aus-law` ingests official compilations of all **In-Force Principal Commonwealth Acts** (plus the *Commonwealth of Australia Constitution Act* and the complete Federal Register historical Act/Instrument tombstone index) as at a pinned point-in-time snapshot (**`2026-12-09`**), parses Office of Parliamentary Counsel (OPC) EPUB/XHTML and Word XML renditions into typed provision trees, resolves Australian statutory citations under *Acts Interpretation Act 1901* (Cth) scoping rules, proves structural and cross-reference faults inside the **Lean 4** proof kernel (`by decide`, zero axioms), and exports verified defect datasets under [`results/`](results/SCHEMA.md).
+`lean-aus-law` ingests official compilations of all **In-Force Principal Commonwealth Acts** (plus the *Commonwealth of Australia Constitution Act* and the complete Federal Register historical Act/Instrument tombstone index) as at a pinned point-in-time snapshot (**`2026-12-09`**), parses Office of Parliamentary Counsel (OPC) EPUB/XHTML and Word XML renditions into typed provision trees, resolves Australian statutory citations under *Acts Interpretation Act 1901* (Cth) scoping rules, proves structural and cross-reference faults inside the **Lean 4** proof kernel (`rfl` definitional kernel reduction, literally zero axioms — not even `propext`), and exports verified defect datasets under [`results/`](results/SCHEMA.md).
 
 ## Validation Tiers
 

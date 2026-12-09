@@ -52,11 +52,11 @@ OPC generates `.epub` XHTML 1.1 (`OEBPS/document_*/document_*.html`) directly fr
 
 ## 4. Per-Act Sharded Lean 4 Proof Architecture (`AusLaw.Kernel`)
 
-Inside Lean 4's pure trusted kernel reducer (`by decide`, without `native_decide`), `Array` indexing reduces via `List` traversal in $O(n)$ steps. To make pure zero-axiom kernel verification $O(\log n)$ (~12–15 reductions per proof) even on 25,000-provision statutes:
+Inside Lean 4's pure trusted kernel reducer (`rfl` definitional reduction, without `native_decide` or even `propext` from `by decide`), `Array` indexing reduces via `List` traversal in $O(n)$ steps. To make pure zero-axiom kernel verification $O(\log n)$ (~12–15 reductions per proof) even on 25,000-provision statutes:
 
 - `AusLaw.Kernel.Types` defines explicit inductive binary search trees (`ActTree` and `ProvTree`) keyed by bijective interned `UInt32` IDs (`actIdx` and per-Act `pathIdx`).
 - `codegen.py` constructs height-balanced BST literals in:
-  - `AusLaw/Index/Acts.lean`: global `registerActs : ActTree` + `theorem register_acts_valid : isValidActTree registerActs = true := by decide`.
-  - `AusLaw/Acts/<SeriesId>.lean`: per-Act `provs_<SeriesId> : ProvTree` + `theorem provs_valid_<SeriesId> : isValidProvTree provs_<SeriesId> = true := by decide`.
-  - `AusLaw/Proofs/<SeriesId>.lean`: imports **only** `AusLaw.Index.Acts`, `AusLaw.Acts.<SeriesId>`, and referenced target Act modules, proving one theorem per fault via `by decide`.
-- `audit_axioms.py` runs Lean metaprogramming inspection (`env.find?` + ` Lean.collectAxioms`) over every generated `fault_*` constant in `AusLawGen` to guarantee zero axioms before `export.py` emits `results/proved.{jsonl,csv}`.
+  - `AusLaw/Index/Acts.lean`: global `registerActs : ActTree` + `theorem register_acts_valid : isValidActTree registerActs = true := rfl`.
+  - `AusLaw/Acts/<SeriesId>.lean`: per-Act `provs : ProvTree` + `theorem provs_valid : isValidProvTree provs = true := rfl`.
+  - `AusLaw/Proofs/<SeriesId>.lean`: imports **only** `AusLaw.Index.Acts`, `AusLaw.Acts.<SeriesId>`, and referenced target Act modules, proving one theorem per fault via `⟨..., rfl⟩`.
+- `AusLaw/AxiomAudit.lean` (`lake exe auslaw-audit`) runs Lean metaprogramming inspection (`CollectAxioms.collect`) over every generated `fault_*` constant in `AusLawGen` to guarantee zero axioms (`[]`) before `export.py` emits `results/proved.{jsonl,csv}`.
