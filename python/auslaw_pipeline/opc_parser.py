@@ -49,7 +49,13 @@ RE_SUBDIVISION = re.compile(r"^Subdivision\s+([A-Za-z0-9.\-]+)\b", re.IGNORECASE
 RE_CLAUSE_HEAD = re.compile(r"^Clause\s+([0-9]+[A-Za-z0-9.\-]*)\b", re.IGNORECASE)
 RE_ITEM_HEAD = re.compile(r"^(?:Item\s+)?([0-9]+[A-Za-z0-9.\-]*)\b", re.IGNORECASE)
 RE_LEADING_NUM = re.compile(r"^([0-9]+[A-Za-z0-9.\-]*)(?:\s+|$)")
-RE_DECIMAL_SUBCLAUSE = re.compile(r"^([0-9]+\.[0-9]+(?:\.[0-9]+)?)\s+")
+RE_VALID_SECT_NUM = re.compile(r"^[0-9]+[A-Za-z0-9.\-]*$")
+RE_DECIMAL_SUBCLAUSE = re.compile(
+    r"^([0-9]+\.[0-9]+(?:\.[0-9]+)?)\s+(?!(?:MHz|GHz|kHz|Hz|km|kg|mg|mm|cm|mL|MW|kW|dB|dBm|ha|m|g|L|V|%)\b)",
+)
+RE_NUMERIC_PAREN = re.compile(r"^\(([0-9]+[A-Za-z]*)\)\s+\S")
+RE_LOWER_LETTER_DESIG = re.compile(r"^[a-z]+$")
+RE_REGULATION_STYLE = re.compile(r"\b(?:subregulations?|these\s+regulations)\b", re.IGNORECASE)
 RE_RATE_CALC_POINT = re.compile(r"^([0-9]+[A-Za-z]*-[A-Z][0-9]+[A-Za-z]*)\s+")
 RE_MODULE_HEAD = re.compile(r"^Module\s+([A-Z][A-Za-z0-9\-]*)\b", re.IGNORECASE)
 RE_EMBEDDED_SUBST_INTRO = re.compile(
@@ -146,7 +152,7 @@ def _local_tag(el: ET.Element) -> str:
 
 
 class _Block:
-    __slots__ = ("style", "text", "sect_no", "leading_term", "asterisk_terms", "table_rows")
+    __slots__ = ("style", "text", "sect_no", "leading_term", "asterisk_terms", "table_rows", "in_table")
 
     def __init__(
         self,
@@ -156,6 +162,7 @@ class _Block:
         leading_term: str = "",
         asterisk_terms: list[str] | None = None,
         table_rows: list[list[list[str]]] | None = None,
+        in_table: bool = False,
     ) -> None:
         self.style = style
         self.text = text
@@ -163,6 +170,7 @@ class _Block:
         self.leading_term = leading_term
         self.asterisk_terms = asterisk_terms or []
         self.table_rows = table_rows
+        self.in_table = in_table
 
 
 def _is_italic_span(el: ET.Element) -> bool:
@@ -268,6 +276,7 @@ def _iter_xhtml_blocks(root: ET.Element) -> list[_Block]:
                         if _local_tag(sub) == "p":
                             pb = _extract_p_block(sub)
                             if pb.text:
+                                pb.in_table = True
                                 lines.append(pb.text)
                                 cell_p_blocks.append(pb)
                     if not lines:
@@ -379,6 +388,7 @@ def _iter_docx_blocks(raw_xml: bytes) -> list[_Block]:
                     for p in tc.findall(f"{ns_w}p"):
                         pb = _extract_w_p(p)
                         if pb.text:
+                            pb.in_table = True
                             lines.append(pb.text)
                             cell_pbs.append(pb)
                     rcells.append(lines)
@@ -579,9 +589,51 @@ class _ActBuilder:
             )
         )
 
+    def _is_valid_sect_num(self, raw: str) -> bool:
+        cleaned = raw.strip().rstrip(".")
+        return bool(cleaned and len(cleaned) <= 24 and RE_VALID_SECT_NUM.match(cleaned))
+
+    def _in_definition_context(self) -> bool:
+        if any(s.kind == SegmentKind.DEFINITION for s in self.sub_stack):
+            return True
+        if self.unit_base is not None:
+            upath = format_path(self.unit_base)
+            unode = self.parsed.provisions.get(upath)
+            if unode is not None and unode.heading:
+                hlow = unode.heading.lower()
+                if any(w in hlow for w in ("definition", "dictionary", "interpretation")):
+                    return True
+        return False
+
+    def _is_heading_style(self, style_low: str) -> bool:
+        if not style_low:
+            return False
+        if style_low in ("subsectionhead", "tableheading", "enotetableheading"):
+            return False
+        if style_low.startswith(
+            (
+                "acthead",
+                "heading",
+                "sectionhead",
+                "secthead",
+                "parthead",
+                "divhead",
+                "chapterhead",
+                "schedulehead",
+                "clausehead",
+                "reghead",
+                "rulehead",
+                "itemhead",
+                "subpart",
+            )
+        ):
+            return True
+        return style_low in ("section", "divisionmigration", "subdivisionmigration")
+
     def _handle_heading(self, block: _Block) -> bool:
         txt = block.text
         style = block.style
+        style_low = style.lower()
         if not txt:
             return False
 
@@ -707,16 +759,34 @@ class _ActBuilder:
             self.current_path = upath
             return True
 
-        sec_num = block.sect_no
+        sec_num = block.sect_no.strip().rstrip(".") if self._is_valid_sect_num(block.sect_no) else ""
         m_lead = RE_LEADING_NUM.match(txt)
         if m_lead:
             lead_num = m_lead.group(1).rstrip(".")
-            self.parsed.raw_heading_tokens.add(lead_num.lower())
-            if not sec_num and style in ("ActHead5", "SectHead", "Section", "Heading5"):
-                sec_num = lead_num
-            elif sec_num and lead_num.startswith(sec_num + "-"):
-                sec_num = lead_num
-        if sec_num:
+            if self._is_valid_sect_num(lead_num):
+                self.parsed.raw_heading_tokens.add(lead_num.lower())
+                if not sec_num and (
+                    style_low
+                    in (
+                        "acthead5",
+                        "acthead50",
+                        "secthead",
+                        "section",
+                        "sectionheading",
+                        "heading2",
+                        "heading3",
+                        "heading4",
+                        "heading5",
+                        "clausehead",
+                        "reghead",
+                        "rulehead",
+                    )
+                    or style_low.startswith("acthead5")
+                ):
+                    sec_num = lead_num
+                elif sec_num and lead_num.startswith(sec_num + "-"):
+                    sec_num = lead_num
+        if sec_num and self._is_valid_sect_num(sec_num):
             sec_num = sec_num.rstrip(".")
             self.parsed.raw_heading_tokens.add(sec_num.lower())
             if self.is_constitution and not self.in_constitution_proper and not sch_root:
@@ -764,7 +834,15 @@ class _ActBuilder:
             self.sub_stack.pop()
         self.sub_stack.append(Segment(kind, designator))
         full_path = format_path(self.unit_base + tuple(self.sub_stack))
-        self._register_node(full_path, text=text, count_duplicate=True)
+        allow_dup = True
+        if kind in (
+            SegmentKind.PARAGRAPH,
+            SegmentKind.SUBPARAGRAPH,
+            SegmentKind.SUBSUBPARAGRAPH,
+            SegmentKind.SUBSUBSUBPARAGRAPH,
+        ) and self._in_definition_context():
+            allow_dup = False
+        self._register_node(full_path, text=text, count_duplicate=allow_dup)
         self.current_path = full_path
         for term in stars:
             self.parsed.asterisked_usages.append(
@@ -875,12 +953,24 @@ class _ActBuilder:
             if not in_body:
                 if (
                     style in ("LongT", "Preamble", "ItemHead")
-                    or style.startswith("ActHead")
-                    or style.startswith("Heading")
+                    or self._is_heading_style(style_low)
                 ):
                     in_body = True
                 else:
                     continue
+
+            if block.in_table:
+                self._append_text_to_current(txt, block.asterisk_terms)
+                continue
+
+            if (
+                not self.parsed.uses_regulation_style
+                and self.parsed.series_id.startswith("F")
+                and "act" not in re.findall(r"[a-z]+", self.parsed.act_title.lower())
+                and txt
+                and RE_REGULATION_STYLE.search(txt)
+            ):
+                self.parsed.uses_regulation_style = True
 
             if style in ("ParlAmend", "noteParlAmend", "Blocks", "Quote", "IntenseQuote"):
                 in_quoted_amendment = True
@@ -897,18 +987,9 @@ class _ActBuilder:
                 self._append_text_to_current(txt, block.asterisk_terms)
                 continue
 
-            if (
-                style.startswith("ActHead")
-                or style.startswith("Heading")
-                or style
-                in (
-                    "DivisionMigration",
-                    "SubDivisionMigration",
-                    "SubPartCASA",
-                    "ItemHead",
-                    "SectHead",
-                    "Section",
-                )
+            if self._is_heading_style(style_low) or (
+                self._is_valid_sect_num(block.sect_no)
+                and not style_low.startswith(("note", "table", "enote"))
             ):
                 in_penalty = False
                 in_specials = False
@@ -931,7 +1012,7 @@ class _ActBuilder:
                     continue
 
                 m_dec = RE_DECIMAL_SUBCLAUSE.match(txt)
-                if m_dec and style in ("subsection", "Subsect", "BodyText", "BoxText", ""):
+                if m_dec and style_low in ("subsection", "subsect", "subsectiontext", "clause"):
                     in_penalty = False
                     in_embedded_subst = False
                     dec_id = m_dec.group(1)
@@ -943,25 +1024,32 @@ class _ActBuilder:
                 self._append_text_to_current(txt, block.asterisk_terms)
                 continue
 
-            if style == "Definition":
+            if style_low in ("definition", "definitiontext"):
                 in_penalty = False
                 self._handle_definition(block)
                 continue
 
-            if style in ("subsection", "Subsect") and not in_quoted_amendment:
+            if (
+                style_low in ("subsection", "subsect", "subsectiontext", "ss2a", "sshssh0", "r1", "zr1")
+                and not in_quoted_amendment
+            ):
                 in_penalty = False
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
-                    sub_kind = (
-                        SegmentKind.SUBCLAUSE
-                        if self.unit_base and self.unit_base[-1].kind == SegmentKind.CLAUSE
-                        else (
-                            SegmentKind.SUBITEM
-                            if self.unit_base and self.unit_base[-1].kind == SegmentKind.ITEM
-                            else SegmentKind.SUBSECTION
+                    des_val = m_des.group(1).rstrip(".")
+                    if RE_LOWER_LETTER_DESIG.match(des_val):
+                        self._set_sub_level(SegmentKind.PARAGRAPH, des_val, txt, block.asterisk_terms)
+                    else:
+                        sub_kind = (
+                            SegmentKind.SUBCLAUSE
+                            if self.unit_base and self.unit_base[-1].kind == SegmentKind.CLAUSE
+                            else (
+                                SegmentKind.SUBITEM
+                                if self.unit_base and self.unit_base[-1].kind == SegmentKind.ITEM
+                                else SegmentKind.SUBSECTION
+                            )
                         )
-                    )
-                    self._set_sub_level(sub_kind, m_des.group(1).rstrip("."), txt, block.asterisk_terms)
+                        self._set_sub_level(sub_kind, des_val, txt, block.asterisk_terms)
                 else:
                     if self.unit_base is not None and not self.sub_stack:
                         self.current_path = format_path(self.unit_base)
@@ -979,7 +1067,7 @@ class _ActBuilder:
                     self._append_text_to_current(txt, block.asterisk_terms)
                 continue
 
-            if style == "subsection2":
+            if style_low == "subsection2":
                 in_penalty = False
                 if self.unit_base is not None:
                     keep = [
@@ -1002,7 +1090,7 @@ class _ActBuilder:
                 self._append_text_to_current(txt, block.asterisk_terms)
                 continue
 
-            if style in ("paragraph", "Para") and not in_quoted_amendment:
+            if style_low in ("paragraph", "para", "paragraphtext", "schedulepara", "p1", "r2", "zr2") and not in_quoted_amendment:
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
                     self._set_sub_level(SegmentKind.PARAGRAPH, m_des.group(1).rstrip("."), txt, block.asterisk_terms)
@@ -1010,7 +1098,7 @@ class _ActBuilder:
                     self._append_text_to_current(txt, block.asterisk_terms)
                 continue
 
-            if style in ("paragraphsub", "Subpara") and not in_quoted_amendment:
+            if style_low in ("paragraphsub", "subpara", "subparagraphtext") and not in_quoted_amendment:
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
                     self._set_sub_level(
@@ -1020,7 +1108,7 @@ class _ActBuilder:
                     self._append_text_to_current(txt, block.asterisk_terms)
                 continue
 
-            if style == "paragraphsub-sub" and not in_quoted_amendment:
+            if style_low == "paragraphsub-sub" and not in_quoted_amendment:
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
                     self._set_sub_level(
@@ -1030,7 +1118,7 @@ class _ActBuilder:
                     self._append_text_to_current(txt, block.asterisk_terms)
                 continue
 
-            if style == "Paragraphsub-sub-sub" and not in_quoted_amendment:
+            if style_low == "paragraphsub-sub-sub" and not in_quoted_amendment:
                 m_des = RE_PAREN_DESIGNATOR.match(txt)
                 if m_des:
                     self._set_sub_level(
@@ -1039,6 +1127,24 @@ class _ActBuilder:
                 else:
                     self._append_text_to_current(txt, block.asterisk_terms)
                 continue
+
+            if (
+                style_low in ("", "bodytext", "normal", "text", "sectiontext", "listparagraph")
+                and not in_quoted_amendment
+            ):
+                m_num_p = RE_NUMERIC_PAREN.match(txt)
+                if m_num_p:
+                    sub_kind = (
+                        SegmentKind.SUBCLAUSE
+                        if self.unit_base and self.unit_base[-1].kind == SegmentKind.CLAUSE
+                        else (
+                            SegmentKind.SUBITEM
+                            if self.unit_base and self.unit_base[-1].kind == SegmentKind.ITEM
+                            else SegmentKind.SUBSECTION
+                        )
+                    )
+                    self._set_sub_level(sub_kind, m_num_p.group(1).rstrip("."), txt, block.asterisk_terms)
+                    continue
 
             self._append_text_to_current(txt, block.asterisk_terms)
 

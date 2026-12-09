@@ -208,6 +208,7 @@ class ParsedAct:
     asterisked_usages: list[TermUsage] = field(default_factory=list)
     endnote_findings: list[EndnoteFinding] = field(default_factory=list)
     has_dictionary: bool = False
+    uses_regulation_style: bool = False
     schedule_uses_sections: set[str] = field(default_factory=set)
     raw_heading_tokens: set[str] = field(default_factory=set)
 
@@ -221,6 +222,7 @@ class ParsedAct:
             "asterisked_usages": [asdict(u) for u in self.asterisked_usages],
             "endnote_findings": [asdict(e) for e in self.endnote_findings],
             "has_dictionary": self.has_dictionary,
+            "uses_regulation_style": self.uses_regulation_style,
             "schedule_uses_sections": sorted(self.schedule_uses_sections),
             "raw_heading_tokens": sorted(self.raw_heading_tokens),
         }
@@ -236,6 +238,7 @@ class ParsedAct:
             asterisked_usages=[TermUsage(**u) for u in raw.get("asterisked_usages", ())],
             endnote_findings=[EndnoteFinding(**e) for e in raw.get("endnote_findings", ())],
             has_dictionary=bool(raw.get("has_dictionary", False)),
+            uses_regulation_style=bool(raw.get("uses_regulation_style", False)),
             schedule_uses_sections=set(raw.get("schedule_uses_sections", ())),
             raw_heading_tokens=set(raw.get("raw_heading_tokens", ())),
         )

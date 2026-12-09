@@ -425,6 +425,175 @@ class AusLawPipelineTests(unittest.TestCase):
             self.assertEqual(len(found), n)
             self.assertEqual(sorted(found), list(range(1, n + 1)))
 
+    def test_spot_check_five_bug_fixes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            act_epub = _build_synthetic_epub(
+                root / "fixes.epub",
+                """
+                <p class="LongT">An Act testing spot-check fixes</p>
+                <p class="ActHead5"><span class="CharSectno">4</span> Definitions</p>
+                <p class="Definition"><span class="CharBoldItalic">investment</span> means, in relation to A:</p>
+                <p class="paragraph">(a) shares; or</p>
+                <p class="paragraph">(b) bonds;</p>
+                <p class="subsection2">and, in relation to B:</p>
+                <p class="paragraph">(a) units; or</p>
+                <p class="paragraph">(b) options.</p>
+                <p class="ActHead5"><span class="CharSectno">233BAA</span> First customs offence</p>
+                <p class="subsection">(4) Fourth.</p>
+                <p class="subsection">(5) Fifth.</p>
+                <p class="ActHead5"><span class="CharSectno">233BABAD</span> Second customs offence</p>
+                <p class="subsection">(1) First.</p>
+                <p class="subsection">(2) Second.</p>
+                <p class="subsection">(2A) Two A.</p>
+                <p class="subsection">(2B) Two B.</p>
+                <p class="ActHead5"><span class="CharSectno">210</span> Arrest powers</p>
+                <p class="subsection">(1) An officer may arrest for:</p>
+                <p class="paragraph">(a) an offence against subsection 233BAA(4) or (5), 233BABAD(1), (2), (2A) or (2B);</p>
+                <p class="paragraph">(b) an offence against any of the following provisions of the Migration Act 1958:</p>
+                <p class="paragraphsub">(i) section 233A (people smuggling);</p>
+                <p class="ActHead6">Schedule 2—Visa subclasses</p>
+                <p class="ActHead5"><span class="CharSectno">143.229</span> Criteria</p>
+                <p class="subsection">(3) Must satisfy balance of family test.</p>
+                <p class="ActHead5"><span class="CharSectno">143.231</span> Dependent</p>
+                <p class="paragraph">(a) is a person covered by subclause 143.229(3).</p>
+                """,
+            )
+            li_epub = _build_synthetic_epub(
+                root / "li_fixes.epub",
+                """
+                <p class="LongT">Regulations testing LI fixes</p>
+                <p class="SectionHeading">2.9 Plan clause</p>
+                <p class="SubSectionText">(1) Under these Regulations and subregulation (2), see paragraph (a).</p>
+                <p class="paragraph">(a) valid paragraph;</p>
+                <p class="SubSectionText">(2) Section 1013C requires disclosure, and paragraph 121.560(1)(a) of CASR applies.</p>
+                <p class="acthead50"><span class="CharSectno">3.73C</span> Emission method</p>
+                <p class="ss2a">(1) First method.</p>
+                <p class="paragraph">(b) item one.</p>
+                <p class="">(2) Second method:</p>
+                <p class="paragraph">(b) item two.</p>
+                <p class="Heading2">9 Assurances</p>
+                <p class="subsection">(c) letter styled as subsection.</p>
+                <p class="subsection">(1) Reference to clause 2.9 and section 15 of the Defence Regulations and regulation 6 of (and Schedule 1 to) the old safety standard.</p>
+                <p class="subsection">(2) In Section 4.5.2, the words foo are replaced with the words bar; and see section 5 of the Aged Care Act 1997.</p>
+                <table><tr><td><p class="">101.3 MHz SL10014</p></td><td><p class="">101.3 MHz SL10343</p></td></tr></table>
+                """,
+            )
+            ord_epub = _build_synthetic_epub(
+                root / "ord.epub",
+                """
+                <p class="LongT">Applied Laws Ordinance</p>
+                <p class="ActHead6">Schedule 1—Modifications</p>
+                <p class="ActHead5"><span class="CharSectno">1</span> Modification</p>
+                <p class="subsection">1.1 After section 5, insert text.</p>
+                """,
+            )
+
+            p_act = parse_compilation_archives("C2022A00100", "C2026C00100", "Customs Sample Act 2022", [act_epub])
+            p_li = parse_compilation_archives("F2022L00200", "F2026C00200", "Sample Regulations 2022", [li_epub])
+            p_ord = parse_compilation_archives(
+                "F2006B00507", "F2024C00507", "Christmas Island Applied Laws Ordinance 1992", [ord_epub]
+            )
+
+            self.assertEqual(p_act.provisions["/s/4/def/investment/p/a"].sibling_count, 1)
+            self.assertEqual(p_act.provisions["/s/4/def/investment/p/b"].sibling_count, 1)
+            self.assertTrue(p_li.uses_regulation_style)
+            self.assertIn("/s/2.9/ss/1", p_li.provisions)
+            self.assertIn("/s/3.73C/ss/2/p/b", p_li.provisions)
+            self.assertEqual(p_li.provisions["/s/3.73C/ss/1/p/b"].sibling_count, 1)
+            self.assertEqual(p_li.provisions["/s/3.73C/ss/2/p/b"].sibling_count, 1)
+            self.assertIn("/s/9/p/c", p_li.provisions)
+            self.assertNotIn("/s/9/ss/c", p_li.provisions)
+            self.assertNotIn("/s/9/ss/101.3", p_li.provisions)
+
+            series = [
+                compute_act_record_as_of(
+                    {
+                        "id": "C2022A00100",
+                        "name": "Customs Sample Act 2022",
+                        "makingDate": "2022-01-01T00:00:00",
+                        "collection": "Act",
+                        "seriesType": "Act",
+                        "isPrincipal": True,
+                        "status": "InForce",
+                    },
+                    "2026-12-09",
+                ),
+                compute_act_record_as_of(
+                    {
+                        "id": "F2022L00200",
+                        "name": "Sample Regulations 2022",
+                        "makingDate": "2022-01-01T00:00:00",
+                        "collection": "LegislativeInstrument",
+                        "seriesType": "LegislativeInstrument",
+                        "isPrincipal": True,
+                        "status": "InForce",
+                    },
+                    "2026-12-09",
+                ),
+                compute_act_record_as_of(
+                    {
+                        "id": "F2006B00507",
+                        "name": "Christmas Island Applied Laws Ordinance 1992",
+                        "makingDate": "1992-01-01T00:00:00",
+                        "collection": "LegislativeInstrument",
+                        "seriesType": "LegislativeInstrument",
+                        "isPrincipal": True,
+                        "status": "InForce",
+                    },
+                    "2026-12-09",
+                ),
+                compute_act_record_as_of(
+                    {
+                        "id": "C1907L00003",
+                        "name": "Defence Regulations",
+                        "makingDate": "1907-01-01T00:00:00",
+                        "collection": "LegislativeInstrument",
+                        "seriesType": "LegislativeInstrument",
+                        "isPrincipal": True,
+                        "status": "Repealed",
+                        "statusHistory": [
+                            {"status": "Repealed", "start": "1920-01-01T00:00:00", "reasons": []}
+                        ],
+                    },
+                    "2026-12-09",
+                ),
+                compute_act_record_as_of(
+                    {
+                        "id": "C2004A05206",
+                        "name": "Aged Care Act 1997",
+                        "makingDate": "1997-01-01T00:00:00",
+                        "collection": "Act",
+                        "seriesType": "Act",
+                        "isPrincipal": True,
+                        "status": "Repealed",
+                        "statusHistory": [
+                            {"status": "Repealed", "start": "2025-11-01T00:00:00", "reasons": []}
+                        ],
+                    },
+                    "2026-12-09",
+                ),
+            ]
+            clean_series = [s for s in series if s is not None]
+            tindex = TitleIndex(clean_series)
+            parsed_map = {
+                "C2022A00100": p_act,
+                "F2022L00200": p_li,
+                "F2006B00507": p_ord,
+            }
+            cits = extract_and_resolve_citations(parsed_map, tindex)
+            proved, _ = generate_lean_corpus_and_candidates(
+                root_dir=root,
+                snapshot_date="2026-12-09",
+                series_records=clean_series,
+                parsed_acts=parsed_map,
+                citations=cits,
+                title_index=tindex,
+            )
+            self.assertEqual(len(proved), 1)
+            self.assertEqual(proved[0].kind, "repealed_target_act")
+            self.assertEqual(proved[0].target_series_id, "C2004A05206")
+
     def test_human_citation_formatting(self) -> None:
         self.assertEqual(
             human_citation("Corporations Act 2001", "/s/601ED/ss/5/p/a"),

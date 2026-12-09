@@ -25,8 +25,29 @@ AMENDING_TITLE_RE = re.compile(
     r"restructuring|"
     r"omnibus|"
     r"abolition|"
-    r"reform\s+act"
+    r"reform\s+act|"
+    r"applied\s+laws|"
+    r"continued\s+laws"
     r")\b",
+    re.IGNORECASE,
+)
+
+TEXTUAL_MODIFICATION_RE = re.compile(
+    r"(?:(?:after|before)\s+(?:section|subsection|paragraph|subparagraph|clause|subclause|item|regulation)\b[^.;]{0,60}\binsert\b|"
+    r"\b(?:omit|repeal)\b[^.;]{0,80}\bsubstitute\b|"
+    r"\bthe\s+words?\b[^.;]{0,120}\b(?:are|is)\s+(?:replaced\s+with|omitted|substituted)\b|"
+    r"\bamendments?\s+as\s+set\s+out\s+in\s+the\s+following\s+table\b|"
+    r"\bwith\s+the\s+following\s+modifications\b)",
+    re.IGNORECASE,
+)
+
+RE_FOUR_DIGIT_YEAR = re.compile(r"\b(?:18|19|20)[0-9]{2}\b")
+
+NODE_EXT_INTRO_RE = re.compile(
+    r"(?:defined\s+in\s+the\s+Act|"
+    r"same\s+meaning\s+as\s+in\s+the\s+Act|"
+    r"provisions?\s+of\s+the\s+[A-Z]|"
+    r"API\s+Compendium)",
     re.IGNORECASE,
 )
 
@@ -137,6 +158,11 @@ EXTERNAL_DOC_WORDS: frozenset[str] = frozenset(
         "vea",
         "itaa",
         "constitution",
+        "compendium",
+        "manual",
+        "guideline",
+        "guidelines",
+        "plan",
     }
 )
 
@@ -267,6 +293,8 @@ class TitleIndex:
         )
         for rec in sorted_recs:
             nt = normalize_act_title(rec.name)
+            if rec.status_as_of != ActStatus.IN_FORCE and not RE_FOUR_DIGIT_YEAR.search(nt):
+                continue
             if nt and nt not in self.current_names:
                 self.current_names[nt] = rec
                 self._insert_trie(_title_word_seq(rec.name), (rec, False, ()))
@@ -285,6 +313,8 @@ class TitleIndex:
         for rec in sorted_recs:
             for hname in rec.historical_names:
                 nh = normalize_act_title(hname)
+                if rec.status_as_of != ActStatus.IN_FORCE and not RE_FOUR_DIGIT_YEAR.search(nh):
+                    continue
                 if nh and nh not in self.current_names and nh not in self.historical_names:
                     self.historical_names[nh] = rec
                     self._insert_trie(_title_word_seq(hname), (rec, True, ()))
@@ -548,6 +578,34 @@ def _is_raw_heading_present(target_act: ParsedAct, candidate_path: str) -> bool:
     return False
 
 
+def _swap_unit_kinds(segs: tuple[Segment, ...], to_section: bool) -> tuple[Segment, ...]:
+    out: list[Segment] = []
+    for seg in segs:
+        if to_section:
+            if seg.kind in (SegmentKind.CLAUSE, SegmentKind.ITEM):
+                out.append(Segment(SegmentKind.SECTION, seg.number))
+            elif seg.kind in (SegmentKind.SUBCLAUSE, SegmentKind.SUBITEM):
+                out.append(Segment(SegmentKind.SUBSECTION, seg.number))
+            else:
+                out.append(seg)
+        else:
+            if seg.kind == SegmentKind.SECTION:
+                out.append(Segment(SegmentKind.CLAUSE, seg.number))
+            elif seg.kind == SegmentKind.SUBSECTION:
+                out.append(Segment(SegmentKind.SUBCLAUSE, seg.number))
+            else:
+                out.append(seg)
+    return tuple(out)
+
+
+def _equivalent_segment_variants(segs: tuple[Segment, ...]) -> list[tuple[Segment, ...]]:
+    variants: list[tuple[Segment, ...]] = [segs]
+    for swapped in (_swap_unit_kinds(segs, True), _swap_unit_kinds(segs, False)):
+        if swapped not in variants:
+            variants.append(swapped)
+    return variants
+
+
 def reconcile_target_path(
     target_act: ParsedAct | None,
     candidate_path: str | None,
@@ -562,61 +620,52 @@ def reconcile_target_path(
     if not segs:
         return candidate_path
 
+    variants = _equivalent_segment_variants(segs)
+    for v_segs in variants:
+        v_path = format_path(v_segs)
+        if v_path in target_act.provisions:
+            return v_path
+
     if len(segs) >= 2 and segs[0].kind == SegmentKind.SCHEDULE:
         sch_prefix = f"/sch/{segs[0].number}/"
-        leaf = segs[1]
-        alt_kinds = [leaf.kind.value]
-        if leaf.kind == SegmentKind.CLAUSE:
-            alt_kinds.append("s")
-        elif leaf.kind == SegmentKind.SECTION:
-            alt_kinds.append("cl")
         matches: list[str] = []
-        for ak in alt_kinds:
-            direct = f"/sch/{segs[0].number}/{ak}/{segs[1].number}"
-            if len(segs) > 2:
-                tail = "/".join(f"{s.kind.value}/{s.number}" for s in segs[2:])
-                direct = f"{direct}/{tail}"
-            if direct in target_act.provisions:
-                return direct
-            suffix = "/" + "/".join(
-                [f"{ak}/{segs[1].number}"] + [f"{s.kind.value}/{s.number}" for s in segs[2:]]
-            )
+        for v_segs in variants:
+            suffix = "/" + "/".join(f"{s.kind.value}/{s.number}" for s in v_segs[1:])
             for p in target_act.provisions:
                 if p.startswith(sch_prefix) and p.endswith(suffix):
-                    matches.append(p)
+                    if p not in matches:
+                        matches.append(p)
         if len(matches) == 1:
             return matches[0]
         if segs[1].kind == SegmentKind.SECTION:
-            body_equiv = format_path(segs[1:])
-            if body_equiv in target_act.provisions:
-                return body_equiv
+            for v_body in _equivalent_segment_variants(segs[1:]):
+                body_equiv = format_path(v_body)
+                if body_equiv in target_act.provisions:
+                    return body_equiv
 
     if len(segs) == 1 and segs[0].kind == SegmentKind.SECTION and "-" in segs[0].number:
         left_s, right_s = segs[0].number.split("-", 1)
         if f"/s/{left_s}" in target_act.provisions and f"/s/{right_s}" in target_act.provisions:
             return f"/s/{left_s}"
 
-    if len(segs) == 2 and segs[0].kind == SegmentKind.SECTION and segs[1].kind == SegmentKind.PARAGRAPH:
-        with_ss1 = f"/s/{segs[0].number}/ss/1/p/{segs[1].number}"
-        if with_ss1 in target_act.provisions:
-            return with_ss1
+    if len(segs) == 2 and segs[0].kind in (SegmentKind.SECTION, SegmentKind.CLAUSE) and segs[1].kind == SegmentKind.PARAGRAPH:
+        for uk, sk in (("s", "ss"), ("cl", "scl")):
+            with_ss1 = f"/{uk}/{segs[0].number}/{sk}/1/p/{segs[1].number}"
+            if with_ss1 in target_act.provisions:
+                return with_ss1
 
-    if len(segs) >= 2 and segs[-1].kind == SegmentKind.SUBCLAUSE:
-        as_ss = format_path(segs[:-1] + (Segment(SegmentKind.SUBSECTION, segs[-1].number),))
-        if as_ss in target_act.provisions:
-            return as_ss
-
-    parent_segs = segs[:-1]
-    leaf_seg = segs[-1]
-    if parent_segs:
-        parent_path = format_path(parent_segs)
-        parent_node = target_act.provisions.get(parent_path)
-        if (
-            parent_node is not None
-            and parent_node.status == ProvisionStatus.ACTIVE
-            and f"({leaf_seg.number})" in parent_node.text
-        ):
-            return parent_path
+    for v_segs in variants:
+        parent_segs = v_segs[:-1]
+        leaf_seg = v_segs[-1]
+        if parent_segs:
+            parent_path = format_path(parent_segs)
+            parent_node = target_act.provisions.get(parent_path)
+            if (
+                parent_node is not None
+                and parent_node.status == ProvisionStatus.ACTIVE
+                and f"({leaf_seg.number})" in parent_node.text
+            ):
+                return parent_path
 
     if len(segs) == 1 and _is_raw_heading_present(target_act, candidate_path):
         if coverage_gaps is not None:
@@ -677,6 +726,7 @@ def _parse_coordinated_desigs(
     if first is None:
         return [], pos
     out: list[ParsedDesig] = [first]
+    anchor = first
     while idx < len(tokens):
         sep_idx = idx
         if tokens[sep_idx].kind == "PUNCT" and tokens[sep_idx].text == ",":
@@ -692,29 +742,30 @@ def _parse_coordinated_desigs(
             break
         if (
             nxt.base is None
-            and first.base is not None
-            and 1 <= len(nxt.parens) <= len(first.parens)
+            and anchor.base is not None
+            and 1 <= len(nxt.parens) <= len(anchor.parens)
         ):
-            keep_n = len(first.parens) - len(nxt.parens)
+            keep_n = len(anchor.parens) - len(nxt.parens)
             nxt = ParsedDesig(
-                base=first.base,
-                parens=first.parens[:keep_n] + nxt.parens,
+                base=anchor.base,
+                parens=anchor.parens[:keep_n] + nxt.parens,
                 start=nxt.start,
                 end=nxt.end,
             )
         elif (
             nxt.base is None
-            and first.base is None
-            and 1 <= len(nxt.parens) < len(first.parens)
+            and anchor.base is None
+            and 1 <= len(nxt.parens) < len(anchor.parens)
         ):
-            keep_n = len(first.parens) - len(nxt.parens)
+            keep_n = len(anchor.parens) - len(nxt.parens)
             nxt = ParsedDesig(
                 base=None,
-                parens=first.parens[:keep_n] + nxt.parens,
+                parens=anchor.parens[:keep_n] + nxt.parens,
                 start=nxt.start,
                 end=nxt.end,
             )
         out.append(nxt)
+        anchor = nxt
         idx = after
     return out, idx
 
@@ -749,6 +800,8 @@ def _parse_qualifier(
 
     prep_idx = idx
     idx += 1
+    if idx < len(tokens) and tokens[idx].kind == "PUNCT" and tokens[idx].text == ")":
+        idx += 1
     if idx >= len(tokens):
         return ("internal_schedule" if opt_sch else "none"), opt_sch, None, prep_idx
 
@@ -791,6 +844,12 @@ def _parse_qualifier(
         hit, end_i = match_bare
         return "external_known", opt_sch, hit, end_i
 
+    if tokens[idx].kind == "WORD" and len(tokens[idx].text) >= 2 and tokens[idx].text.isupper():
+        return "external_unknown", opt_sch, None, idx + 1
+
+    if tokens[idx].kind == "WORD" and tokens[idx].text[0].isupper() and _looks_like_external_title_phrase(tokens, idx):
+        return "external_unknown", opt_sch, None, idx + 1
+
     return ("internal_schedule" if opt_sch else "none"), opt_sch, None, prep_idx
 
 
@@ -813,8 +872,30 @@ def _sentence_has_external_doc_hint(tokens: list[Token]) -> bool:
             "charter",
             "ordinance",
             "law",
-        ) and t.text[0].isupper():
+            "compendium",
+            "manual",
+            "standard",
+            "standards",
+        ) and (t.text[0].isupper() or (i > 0 and tokens[i - 1].low in ("old", "former", "safety"))):
             return True
+    return False
+
+
+def _ancestor_has_external_chapeau(act: ParsedAct, src_segs: tuple[Segment, ...]) -> bool:
+    if len(src_segs) < 2:
+        return False
+    for cut in range(len(src_segs) - 1, 0, -1):
+        anc_segs = src_segs[:cut]
+        anc_node = act.provisions.get(format_path(anc_segs))
+        if anc_node is None or not anc_node.text:
+            continue
+        anc_txt = anc_node.text.strip()
+        if anc_txt.endswith(":") or NODE_EXT_INTRO_RE.search(anc_txt):
+            anc_tokens = tokenize_sentence(anc_txt)
+            if _sentence_has_external_doc_hint(anc_tokens):
+                return True
+        if anc_segs[-1].kind in (SegmentKind.SECTION, SegmentKind.CLAUSE, SegmentKind.ITEM):
+            break
     return False
 
 
@@ -877,11 +958,14 @@ def extract_and_resolve_citations(
                 and src_segs[0].number in act.schedule_uses_sections
             ):
                 enclosing_sch = (src_segs[0],)
+            ancestor_ext = _ancestor_has_external_chapeau(act, src_segs)
+            node_has_ext_intro = bool(NODE_EXT_INTRO_RE.search(scrubbed))
 
             for sentence in SENTENCE_SPLIT_RE.split(scrubbed):
                 sent_clean = sentence.strip()
                 if not sent_clean or _sentence_has_foreign_marker(sent_clean):
                     continue
+                sent_is_text_mod = bool(TEXTUAL_MODIFICATION_RE.search(sent_clean))
                 tokens = tokenize_sentence(sent_clean)
                 if not tokens:
                     continue
@@ -969,14 +1053,25 @@ def extract_and_resolve_citations(
                                     i = after_q
                                     continue
 
+                                if sent_is_text_mod and q_kind not in ("this_act", "this_unit"):
+                                    i = after_q
+                                    continue
+
                                 for d in desigs:
                                     if d.base is not None:
-                                        if sent_has_ext and q_kind not in ("this_act", "internal_schedule"):
+                                        if (
+                                            act.uses_regulation_style
+                                            and ucanon in ("section", "subsection", "paragraph", "subparagraph", "subsubparagraph")
+                                            and q_kind not in ("this_act", "internal_schedule")
+                                        ):
+                                            continue
+                                        if (sent_has_ext or ancestor_ext or node_has_ext_intro) and q_kind not in ("this_act", "internal_schedule"):
                                             continue
                                         if (
                                             src_segs
                                             and src_segs[0].kind == SegmentKind.SCHEDULE
                                             and not enclosing_sch
+                                            and ucanon not in ("clause", "subclause")
                                             and q_kind not in ("this_act", "internal_schedule")
                                         ):
                                             continue
@@ -984,6 +1079,8 @@ def extract_and_resolve_citations(
                                             root_p = (Segment(SegmentKind.SCHEDULE, opt_sch),)
                                         elif q_kind == "this_act":
                                             root_p = ()
+                                        elif src_segs and src_segs[0].kind == SegmentKind.SCHEDULE and ucanon in ("clause", "subclause"):
+                                            root_p = (src_segs[0],)
                                         else:
                                             root_p = enclosing_sch
                                         cand = _build_explicit_path(ucanon, d, root_p)
