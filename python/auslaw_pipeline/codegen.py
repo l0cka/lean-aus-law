@@ -1,0 +1,412 @@
+#!/usr/bin/env python3
+import json
+from pathlib import Path
+import shutil
+from typing import Any
+
+from auslaw_pipeline.citations import TitleIndex
+from auslaw_pipeline.models import (
+    ActRecord,
+    ActStatus,
+    FaultRecord,
+    ParsedAct,
+    ProvisionStatus,
+    ResolvedCitation,
+    human_citation,
+    make_fault_id,
+)
+
+LEAN_ACT_STATUS: dict[ActStatus, str] = {
+    ActStatus.IN_FORCE: ".inForce",
+    ActStatus.REPEALED: ".repealed",
+    ActStatus.CEASED: ".ceased",
+    ActStatus.NEVER_EFFECTIVE: ".neverEffective",
+}
+
+LEAN_PROV_STATUS: dict[ProvisionStatus, str] = {
+    ProvisionStatus.ACTIVE: ".active",
+    ProvisionStatus.REPEALED: ".repealed",
+    ProvisionStatus.UNCOMMENCED: ".uncommenced",
+}
+
+SUBTREE_THRESHOLD = 256
+
+
+def _render_bst_expr(items: list[str], lo: int, hi: int, indent: int = 2) -> str:
+    if lo >= hi:
+        return ".leaf"
+    mid = (lo + hi) // 2
+    pad = " " * indent
+    left_s = _render_bst_expr(items, lo, mid, indent + 2)
+    right_s = _render_bst_expr(items, mid + 1, hi, indent + 2)
+    return f"(.node\n{pad}{left_s}\n{pad}{items[mid]}\n{pad}{right_s})"
+
+
+def _render_chunked_tree(
+    type_name: str,
+    root_name: str,
+    items: list[str],
+    chunk_size: int = SUBTREE_THRESHOLD,
+) -> str:
+    if not items:
+        return f"def {root_name} : {type_name} := .leaf\n"
+    if len(items) <= chunk_size:
+        expr = _render_bst_expr(items, 0, len(items), indent=2)
+        return f"def {root_name} : {type_name} :=\n  {expr}\n"
+
+    lines: list[str] = []
+    pivots: list[str] = []
+    leaves: list[str] = []
+    idx = 0
+    chunk_idx = 0
+    n = len(items)
+    while True:
+        sub_end = min(idx + chunk_size, n)
+        sub_items = items[idx:sub_end]
+        cname = f"_sub_{chunk_idx}"
+        sub_expr = _render_bst_expr(sub_items, 0, len(sub_items), indent=2)
+        lines.append(f"def {cname} : {type_name} :=\n  {sub_expr}\n")
+        leaves.append(cname)
+        chunk_idx += 1
+        if sub_end >= n:
+            break
+        pivots.append(items[sub_end])
+        idx = sub_end + 1
+        if idx >= n:
+            leaves.append(".leaf")
+            break
+
+    def _stitch(l_idx: int, r_idx: int, indent: int = 2) -> str:
+        if l_idx == r_idx:
+            return leaves[l_idx]
+        mid_p = (l_idx + r_idx - 1) // 2
+        pad = " " * indent
+        left_t = _stitch(l_idx, mid_p, indent + 2)
+        right_t = _stitch(mid_p + 1, r_idx, indent + 2)
+        return f"(.node\n{pad}{left_t}\n{pad}{pivots[mid_p]}\n{pad}{right_t})"
+
+    top_expr = _stitch(0, len(leaves) - 1, indent=2)
+    lines.append(f"def {root_name} : {type_name} :=\n  {top_expr}\n")
+    return "\n".join(lines)
+
+
+def generate_lean_corpus_and_candidates(
+    root_dir: Path,
+    snapshot_date: str,
+    series_records: list[ActRecord],
+    parsed_acts: dict[str, ParsedAct],
+    citations: list[ResolvedCitation],
+    title_index: TitleIndex,
+) -> tuple[list[FaultRecord], Path]:
+    index_dir = root_dir / "AusLaw" / "Index"
+    acts_dir = root_dir / "AusLaw" / "Acts"
+    proofs_dir = root_dir / "AusLaw" / "Proofs"
+    for d in (index_dir, acts_dir, proofs_dir):
+        if d.exists():
+            shutil.rmtree(d)
+        d.mkdir(parents=True, exist_ok=True)
+
+    sorted_series = sorted(series_records, key=lambda r: r.series_id)
+    act_to_idx: dict[str, int] = {
+        rec.series_id: idx for idx, rec in enumerate(sorted_series, start=1)
+    }
+
+    extra_paths_by_act: dict[str, set[str]] = {sid: set() for sid in parsed_acts}
+    for cit in citations:
+        if cit.target_path and cit.target_series_id in extra_paths_by_act:
+            extra_paths_by_act[cit.target_series_id].add(cit.target_path)
+        if cit.source_path and cit.source_series_id in extra_paths_by_act:
+            extra_paths_by_act[cit.source_series_id].add(cit.source_path)
+
+    path_to_idx_by_act: dict[str, dict[str, int]] = {}
+    for sid in sorted(parsed_acts.keys()):
+        all_paths = sorted(set(parsed_acts[sid].provisions.keys()) | extra_paths_by_act[sid])
+        path_to_idx_by_act[sid] = {p: idx for idx, p in enumerate(all_paths, start=1)}
+
+    act_items = [
+        f"{{ actIdx := {act_to_idx[rec.series_id]}, status := {LEAN_ACT_STATUS[rec.status_as_of]} }}"
+        for rec in sorted_series
+    ]
+    acts_tree_code = _render_chunked_tree("ActTree", "registerActs", act_items, chunk_size=256)
+    (index_dir / "Acts.lean").write_text(
+        "import AusLaw.Kernel.Check\n\n"
+        "set_option maxHeartbeats 4000000\n\n"
+        "namespace AusLaw.Index.Acts\n\n"
+        "open AusLaw.Kernel\n\n"
+        f"{acts_tree_code}\n"
+        "theorem register_acts_valid : isValidActTree registerActs = true := by\n"
+        "  decide\n\n"
+        "end AusLaw.Index.Acts\n",
+        encoding="utf-8",
+    )
+
+    act_modules: list[str] = []
+    for sid in sorted(parsed_acts.keys()):
+        act = parsed_acts[sid]
+        pmap = path_to_idx_by_act[sid]
+        ordered_existing = sorted(act.provisions.keys(), key=lambda p: pmap[p])
+        prov_items = [
+            f"{{ pathIdx := {pmap[p]}, status := {LEAN_PROV_STATUS[act.provisions[p].status]}, "
+            f"siblingCount := {min(act.provisions[p].sibling_count, 65535)} }}"
+            for p in ordered_existing
+        ]
+        prov_tree_code = _render_chunked_tree("ProvTree", "provs", prov_items, chunk_size=256)
+        mod_name = f"AusLaw.Acts.{sid}"
+        act_modules.append(mod_name)
+        (acts_dir / f"{sid}.lean").write_text(
+            "import AusLaw.Kernel.Check\n\n"
+            "set_option maxHeartbeats 4000000\n\n"
+            f"namespace {mod_name}\n\n"
+            "open AusLaw.Kernel\n\n"
+            f"{prov_tree_code}\n"
+            "theorem provs_valid : isValidProvTree provs = true := by\n"
+            "  decide\n\n"
+            f"end {mod_name}\n",
+            encoding="utf-8",
+        )
+
+    candidate_faults: dict[str, tuple[FaultRecord, str, set[str]]] = {}
+    ref_seq = 0
+
+    for sid in sorted(parsed_acts.keys()):
+        act = parsed_acts[sid]
+        pmap = path_to_idx_by_act[sid]
+        reg_url = f"https://www.legislation.gov.au/{act.compilation_id}"
+        for pkey in sorted(act.provisions.keys()):
+            pnode = act.provisions[pkey]
+            if pnode.status == ProvisionStatus.ACTIVE and pnode.sibling_count > 1:
+                raw_span = pnode.heading or pkey
+                fid = make_fault_id(
+                    "proved",
+                    "duplicate_sibling_number",
+                    sid,
+                    pkey,
+                    sid,
+                    pkey,
+                    raw_span,
+                )
+                if fid in candidate_faults:
+                    continue
+                short_hex = fid.rsplit("-", 1)[-1]
+                thm_local = f"fault_dup_{short_hex}"
+                full_thm = f"AusLaw.Proofs.{sid}.{thm_local}"
+                pidx = pmap[pkey]
+                lean_decl = (
+                    f"theorem {thm_local} :\n"
+                    f"    isValidProvTree AusLaw.Acts.{sid}.provs = true ∧\n"
+                    f"    hasDuplicateSibling AusLaw.Acts.{sid}.provs {pidx} = true :=\n"
+                    f"  ⟨AusLaw.Acts.{sid}.provs_valid, by decide⟩\n"
+                )
+                frec = FaultRecord(
+                    fault_id=fid,
+                    snapshot_date=snapshot_date,
+                    basis="proved",
+                    family="structure",
+                    kind="duplicate_sibling_number",
+                    source_series_id=sid,
+                    source_compilation_id=act.compilation_id,
+                    source_act_title=act.act_title,
+                    source_path=pkey,
+                    source_citation=human_citation(act.act_title, pkey),
+                    register_url=reg_url,
+                    raw_reference_text=raw_span[:240],
+                    target_series_id=sid,
+                    target_act_title=act.act_title,
+                    target_path=pkey,
+                    evidence=f"Active compilation contains {pnode.sibling_count} sibling provisions sharing path {pkey}",
+                    lean_theorem=full_thm,
+                )
+                candidate_faults[fid] = (frec, lean_decl, {f"AusLaw.Acts.{sid}"})
+
+    for cit in citations:
+        sid = cit.source_series_id
+        tsid = cit.target_series_id
+        if sid not in act_to_idx or tsid not in act_to_idx:
+            continue
+        target_meta = title_index.by_id.get(tsid)
+        if target_meta is None:
+            continue
+        src_act_idx = act_to_idx[sid]
+        tgt_act_idx = act_to_idx[tsid]
+        src_path_idx = path_to_idx_by_act[sid][cit.source_path]
+        reg_url = f"https://www.legislation.gov.au/{cit.source_compilation_id}"
+
+        if target_meta.status_as_of != ActStatus.IN_FORCE:
+            fid = make_fault_id(
+                "proved",
+                "repealed_target_act",
+                sid,
+                cit.source_path,
+                tsid,
+                cit.target_path,
+                cit.raw_text,
+            )
+            if fid in candidate_faults:
+                continue
+            ref_seq += 1
+            short_hex = fid.rsplit("-", 1)[-1]
+            thm_local = f"fault_repact_{short_hex}"
+            full_thm = f"AusLaw.Proofs.{sid}.{thm_local}"
+            lean_ref = (
+                f"{{ refId := {ref_seq}, sourceActIdx := {src_act_idx}, "
+                f"sourcePathIdx := {src_path_idx}, targetActIdx := {tgt_act_idx}, targetPathIdx := 0 }}"
+            )
+            lean_decl = (
+                f"theorem {thm_local} :\n"
+                f"    isValidActTree AusLaw.Index.Acts.registerActs = true ∧\n"
+                f"    isRepealedActTarget AusLaw.Index.Acts.registerActs {lean_ref} = true :=\n"
+                f"  ⟨AusLaw.Index.Acts.register_acts_valid, by decide⟩\n"
+            )
+            ev = (
+                f"Target '{target_meta.name}' ({tsid}) has status {target_meta.status_as_of.value} "
+                f"as at {snapshot_date}"
+            )
+            if target_meta.repeal_evidence:
+                ev = f"{ev} ({target_meta.repeal_evidence})"
+            frec = FaultRecord(
+                fault_id=fid,
+                snapshot_date=snapshot_date,
+                basis="proved",
+                family="cross_reference",
+                kind="repealed_target_act",
+                source_series_id=sid,
+                source_compilation_id=cit.source_compilation_id,
+                source_act_title=cit.source_act_title,
+                source_path=cit.source_path,
+                source_citation=human_citation(cit.source_act_title, cit.source_path),
+                register_url=reg_url,
+                raw_reference_text=cit.raw_text,
+                target_series_id=tsid,
+                target_act_title=target_meta.name,
+                target_path=cit.target_path,
+                evidence=ev,
+                lean_theorem=full_thm,
+            )
+            candidate_faults[fid] = (frec, lean_decl, {"AusLaw.Index.Acts"})
+            continue
+
+        if cit.target_path is None or tsid not in parsed_acts:
+            continue
+
+        target_parsed = parsed_acts[tsid]
+        tgt_path_idx = path_to_idx_by_act[tsid][cit.target_path]
+        t_node = target_parsed.provisions.get(cit.target_path)
+        is_internal = sid == tsid
+
+        if t_node is not None and t_node.status == ProvisionStatus.ACTIVE:
+            continue
+        if t_node is not None and t_node.status == ProvisionStatus.UNCOMMENCED:
+            continue
+
+        if t_node is None:
+            kind = "dangling_internal_ref" if is_internal else "dangling_external_ref"
+            pred_fn = "isMissingProvisionInAct"
+            ev = (
+                f"Cited path {cit.target_path} does not exist in active compilation "
+                f"{target_parsed.compilation_id} of '{target_parsed.act_title}'"
+            )
+        else:
+            kind = "repealed_internal_ref" if is_internal else "repealed_target_provision"
+            pred_fn = "isRepealedProvisionInAct"
+            ev = (
+                f"Cited path {cit.target_path} is repealed in '{target_parsed.act_title}' "
+                f"({t_node.repeal_note or 'Endnote 4 repeal'})"
+            )
+
+        fid = make_fault_id(
+            "proved",
+            kind,
+            sid,
+            cit.source_path,
+            tsid,
+            cit.target_path,
+            cit.raw_text,
+        )
+        if fid in candidate_faults:
+            continue
+        ref_seq += 1
+        short_hex = fid.rsplit("-", 1)[-1]
+        thm_local = f"fault_ref_{short_hex}"
+        full_thm = f"AusLaw.Proofs.{sid}.{thm_local}"
+        lean_ref = (
+            f"{{ refId := {ref_seq}, sourceActIdx := {src_act_idx}, "
+            f"sourcePathIdx := {src_path_idx}, targetActIdx := {tgt_act_idx}, "
+            f"targetPathIdx := {tgt_path_idx} }}"
+        )
+        lean_decl = (
+            f"theorem {thm_local} :\n"
+            f"    isValidProvTree AusLaw.Acts.{tsid}.provs = true ∧\n"
+            f"    {pred_fn} AusLaw.Acts.{tsid}.provs {lean_ref} = true :=\n"
+            f"  ⟨AusLaw.Acts.{tsid}.provs_valid, by decide⟩\n"
+        )
+        frec = FaultRecord(
+            fault_id=fid,
+            snapshot_date=snapshot_date,
+            basis="proved",
+            family="cross_reference",
+            kind=kind,
+            source_series_id=sid,
+            source_compilation_id=cit.source_compilation_id,
+            source_act_title=cit.source_act_title,
+            source_path=cit.source_path,
+            source_citation=human_citation(cit.source_act_title, cit.source_path),
+            register_url=reg_url,
+            raw_reference_text=cit.raw_text,
+            target_series_id=tsid,
+            target_act_title=target_parsed.act_title,
+            target_path=cit.target_path,
+            evidence=ev,
+            lean_theorem=full_thm,
+        )
+        candidate_faults[fid] = (frec, lean_decl, {f"AusLaw.Acts.{tsid}"})
+
+    by_source_act: dict[str, list[tuple[str, str, set[str]]]] = {}
+    for fid in sorted(candidate_faults.keys()):
+        frec, decl, deps = candidate_faults[fid]
+        by_source_act.setdefault(frec.source_series_id, []).append((fid, decl, deps))
+
+    proof_modules: list[str] = []
+    for sid in sorted(by_source_act.keys()):
+        entries = by_source_act[sid]
+        imports: set[str] = {"AusLaw.Kernel.Check"}
+        body_decls: list[str] = []
+        for _, decl, deps in entries:
+            imports.update(deps)
+            body_decls.append(decl)
+        import_block = "\n".join(f"import {imp}" for imp in sorted(imports))
+        pmod = f"AusLaw.Proofs.{sid}"
+        proof_modules.append(pmod)
+        (proofs_dir / f"{sid}.lean").write_text(
+            f"{import_block}\n\n"
+            "set_option maxHeartbeats 4000000\n\n"
+            f"namespace {pmod}\n\n"
+            "open AusLaw.Kernel\n\n"
+            + "\n".join(body_decls)
+            + f"\nend {pmod}\n",
+            encoding="utf-8",
+        )
+
+    gen_imports = ["AusLaw.Index.Acts"] + act_modules + proof_modules
+    (root_dir / "AusLawGen.lean").write_text(
+        "\n".join(f"import {m}" for m in gen_imports) + "\n",
+        encoding="utf-8",
+    )
+
+    snap_dir = root_dir / "data" / "snapshots" / snapshot_date
+    snap_dir.mkdir(parents=True, exist_ok=True)
+    symbols_payload: dict[str, Any] = {
+        "snapshot_date": snapshot_date,
+        "act_to_idx": act_to_idx,
+        "path_count_by_act": {sid: len(pm) for sid, pm in path_to_idx_by_act.items()},
+        "candidate_proved_count": len(candidate_faults),
+    }
+    symbols_path = snap_dir / "symbols_summary.json"
+    symbols_path.write_text(json.dumps(symbols_payload, indent=2), encoding="utf-8")
+
+    ordered_candidates = [candidate_faults[k][0] for k in sorted(candidate_faults.keys())]
+    cand_path = snap_dir / "proved_candidates.json"
+    cand_path.write_text(
+        json.dumps([c.to_dict() for c in ordered_candidates], indent=2),
+        encoding="utf-8",
+    )
+    return ordered_candidates, cand_path

@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+import json
+from pathlib import Path
+import re
+import tempfile
+import unittest
+import zipfile
+
+from auslaw_pipeline.citations import TitleIndex, extract_and_resolve_citations
+from auslaw_pipeline.codegen import _render_chunked_tree, generate_lean_corpus_and_candidates
+from auslaw_pipeline.export import export_verified_results
+from auslaw_pipeline.fetch import compute_act_record_as_of, select_primary_documents
+from auslaw_pipeline.mechanical import collect_mechanical_faults
+from auslaw_pipeline.models import (
+    ActStatus,
+    CompilationDoc,
+    CompilationRecord,
+    ProvisionStatus,
+    human_citation,
+)
+from auslaw_pipeline.opc_parser import parse_compilation_archives
+
+
+def _build_synthetic_epub(dest: Path, xhtml_body: str) -> Path:
+    xhtml = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+        f"{xhtml_body}"
+        "</body></html>"
+    )
+    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("OEBPS/document_1/document_1.html", xhtml.encode("utf-8"))
+    return dest
+
+
+class AusLawPipelineTests(unittest.TestCase):
+    def test_point_in_time_title_status_and_name_history(self) -> None:
+        raw_title = {
+            "id": "C2004A01224",
+            "name": "Legislation Act 2003",
+            "makingDate": "2003-12-17T00:00:00",
+            "collection": "Act",
+            "seriesType": "Act",
+            "isPrincipal": True,
+            "status": "Repealed",
+            "hasCommencedUnincorporatedAmendments": False,
+            "nameHistory": [
+                {"name": "Legislative Instruments Act 2003", "start": "2003-12-17T00:00:00"},
+                {"name": "Legislation Act 2003", "start": "2016-03-05T00:00:00"},
+            ],
+            "statusHistory": [
+                {"status": "InForce", "start": "2003-12-17T00:00:00", "reasons": []},
+                {
+                    "status": "Repealed",
+                    "start": "2027-01-01T00:00:00",
+                    "reasons": [{"affect": "Repeal", "markdown": "Future Repeal Act 2027"}],
+                },
+            ],
+        }
+        rec_2026 = compute_act_record_as_of(raw_title, "2026-12-09")
+        self.assertIsNotNone(rec_2026)
+        assert rec_2026 is not None
+        self.assertEqual(rec_2026.status_as_of, ActStatus.IN_FORCE)
+        self.assertEqual(rec_2026.name, "Legislation Act 2003")
+        self.assertEqual(rec_2026.historical_names, ("Legislative Instruments Act 2003",))
+
+        rec_2010 = compute_act_record_as_of(raw_title, "2010-06-01")
+        assert rec_2010 is not None
+        self.assertEqual(rec_2010.name, "Legislative Instruments Act 2003")
+
+        rec_2027 = compute_act_record_as_of(raw_title, "2027-02-01")
+        assert rec_2027 is not None
+        self.assertEqual(rec_2027.status_as_of, ActStatus.REPEALED)
+        self.assertIn("Future Repeal Act 2027", rec_2027.repeal_evidence)
+
+    def test_document_selection_prefers_latest_rectified_epub_per_volume(self) -> None:
+        docs = [
+            {"Type": 0, "UniqueTypeNumber": 0, "VolumeNumber": 1, "Format": 1, "RectificationVersionNumber": 0},
+            {"Type": 0, "UniqueTypeNumber": 0, "VolumeNumber": 1, "Format": 3, "RectificationVersionNumber": 0, "Rectified": "2024-01-01T00:00:00"},
+            {"Type": 0, "UniqueTypeNumber": 0, "VolumeNumber": 1, "Format": 3, "RectificationVersionNumber": 1, "Rectified": "2025-05-01T00:00:00"},
+            {"Type": 0, "UniqueTypeNumber": 0, "VolumeNumber": 2, "Format": 1, "RectificationVersionNumber": 0},
+        ]
+        chosen = select_primary_documents(docs, "2026-12-09")
+        self.assertEqual(len(chosen), 2)
+        self.assertEqual(chosen[0]["VolumeNumber"], 1)
+        self.assertEqual(chosen[0]["Format"], 3)
+        self.assertEqual(chosen[0]["RectificationVersionNumber"], 1)
+        self.assertEqual(chosen[1]["VolumeNumber"], 2)
+        self.assertEqual(chosen[1]["Format"], 1)
+
+    def test_opc_parser_citations_and_endnote4_end_to_end(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            act_a_epub = _build_synthetic_epub(
+                root / "act_a.epub",
+                """
+                <p class="TOC5">1 Short title</p>
+                <p class="LongT">An Act relating to widgets</p>
+                <p class="ActHead1">Chapter 1—Preliminary</p>
+                <p class="ActHead2">Part 1—General</p>
+                <p class="ActHead5"><span class="CharSectno">1</span> Short title</p>
+                <p class="subsection">This Act may be cited as the Widget Act 2020.</p>
+                <p class="ActHead5"><span class="CharSectno">4</span> The Dictionary</p>
+                <p class="Definition"><span class="CharBoldItalic">widget</span> means:</p>
+                <p class="paragraph">(a) a mechanical device; or</p>
+                <p class="paragraph">(b) an electronic device.</p>
+                <p class="Definition"><span class="CharBoldItalic">gadget</span> means:</p>
+                <p class="paragraph">(a) a portable tool; or</p>
+                <p class="paragraph">(b) a fixed tool.</p>
+                """
+                + "".join(
+                    f'<p class="Definition"><span class="CharBoldItalic">term{i}</span> means item {i}.</p>'
+                    for i in range(1, 10)
+                )
+                + """
+                <p class="ActHead1">Chapter 2—Operations</p>
+                <p class="ActHead2">Part 1—Licensing</p>
+                <p class="ActHead5"><span class="CharSectno">10</span> Applications</p>
+                <p class="subsection">(1) A person may apply for a *<span class="CharItalic">widget</span> licence or a *<span class="CharItalic">phantom gizmo</span> permit.</p>
+                <p class="subsection">(2) Subject to subsection (9), the Minister must decide.</p>
+                <p class="subsection">(3) See section 15 of this Act and section 99 of the Partner Act 2015.</p>
+                <p class="subsection">(4) An officer acts under the National Widgets Board Act 1990.</p>
+                <p class="subsection">(5) Despite the repeal of the National Widgets Board Act 1990, old licences continue.</p>
+                <p class="subsection">(6) Notice must be given under section 5 of the Former Partner Title Act 2015.</p>
+                <p class="ActHead5"><span class="CharSectno">34A</span> Duplicate first</p>
+                <p class="subsection">First version inserted by Act 1.</p>
+                <p class="ActHead5"><span class="CharSectno">34A</span> Duplicate second</p>
+                <p class="subsection">Second version inserted by Act 2.</p>
+                <p class="ActHead6">Schedule 2—Australian Widget Code</p>
+                <p class="ActHead5"><span class="CharSectno">18</span> Misleading conduct</p>
+                <p class="subsection">(1) A person must not breach subsection 19(1).</p>
+                <p class="ENotesHeading1">Endnotes</p>
+                <p class="ENotesHeading2">Endnote 4—Amendment history</p>
+                <table>
+                  <tr><th><p>Provision affected</p></th><th><p>How affected</p></th></tr>
+                  <tr><td><p>s 15....................</p></td><td><p>ad No 1, 2021</p></td></tr>
+                  <tr><td><p></p></td><td><p>rep No 5, 2024</p></td></tr>
+                  <tr><td><p>s 10....................</p></td><td><p>ad No 1, 2020</p></td></tr>
+                  <tr><td><p></p></td><td><p>am No 8, 2025 (md not incorp)</p></td></tr>
+                </table>
+                """,
+            )
+            act_b_epub = _build_synthetic_epub(
+                root / "act_b.epub",
+                """
+                <p class="LongT">An Act partnering with widgets</p>
+                <p class="ActHead5"><span class="CharSectno">5</span> Notices</p>
+                <p class="subsection">(1) A notice must be in writing.</p>
+                """,
+            )
+
+            parsed_a = parse_compilation_archives("C2020A00001", "C2026C00001", "Widget Act 2020", [act_a_epub])
+            parsed_b = parse_compilation_archives("C2015A00002", "C2026C00002", "Partner Act 2015", [act_b_epub])
+
+            self.assertEqual(parsed_a.provisions["/s/34A"].sibling_count, 2)
+            self.assertEqual(parsed_a.provisions["/s/15"].status, ProvisionStatus.REPEALED)
+            self.assertEqual(parsed_a.provisions["/ch/1/pt/1"].sibling_count, 1)
+            self.assertEqual(parsed_a.provisions["/ch/2/pt/1"].sibling_count, 1)
+            self.assertEqual(parsed_a.provisions["/s/4/def/widget/p/a"].sibling_count, 1)
+            self.assertEqual(parsed_a.provisions["/s/4/def/gadget/p/a"].sibling_count, 1)
+
+            series = [
+                compute_act_record_as_of(
+                    {
+                        "id": "C2020A00001",
+                        "name": "Widget Act 2020",
+                        "makingDate": "2020-01-01T00:00:00",
+                        "collection": "Act",
+                        "seriesType": "Act",
+                        "isPrincipal": True,
+                        "status": "InForce",
+                    },
+                    "2026-12-09",
+                ),
+                compute_act_record_as_of(
+                    {
+                        "id": "C2015A00002",
+                        "name": "Partner Act 2015",
+                        "makingDate": "2015-01-01T00:00:00",
+                        "collection": "Act",
+                        "seriesType": "Act",
+                        "isPrincipal": True,
+                        "status": "InForce",
+                        "nameHistory": [
+                            {"name": "Former Partner Title Act 2015", "start": "2015-01-01T00:00:00"},
+                            {"name": "Partner Act 2015", "start": "2022-01-01T00:00:00"},
+                        ],
+                    },
+                    "2026-12-09",
+                ),
+                compute_act_record_as_of(
+                    {
+                        "id": "C1990A00009",
+                        "name": "National Widgets Board Act 1990",
+                        "makingDate": "1990-01-01T00:00:00",
+                        "collection": "Act",
+                        "seriesType": "Act",
+                        "isPrincipal": True,
+                        "status": "Repealed",
+                        "statusHistory": [
+                            {"status": "Repealed", "start": "2010-01-01T00:00:00", "reasons": []}
+                        ],
+                    },
+                    "2026-12-09",
+                ),
+            ]
+            clean_series = [s for s in series if s is not None]
+            tindex = TitleIndex(clean_series)
+            parsed_map = {"C2020A00001": parsed_a, "C2015A00002": parsed_b}
+            cits = extract_and_resolve_citations(parsed_map, tindex)
+
+            comps = {
+                "C2020A00001": CompilationRecord(
+                    series_id="C2020A00001",
+                    compilation_id="C2026C00001",
+                    compilation_number="3",
+                    act_title="Widget Act 2020",
+                    start_date="2026-01-01",
+                    has_unincorporated_amendments=True,
+                    documents=(
+                        CompilationDoc(0, 0, 0, "Epub", ".epub", "2026-01-01", "2026-01-01", 100, "a.epub", "00"),
+                    ),
+                )
+            }
+            mech = collect_mechanical_faults("2026-12-09", comps, parsed_map, cits, tindex)
+            mech_kinds = {m.kind for m in mech}
+            self.assertIn("opc_misdescribed_amendment_unincorporated", mech_kinds)
+            self.assertIn("missing_dictionary_term", mech_kinds)
+            self.assertIn("outdated_short_title_ref", mech_kinds)
+            self.assertIn("unincorporated_commenced_amendments", mech_kinds)
+
+            proved, _ = generate_lean_corpus_and_candidates(
+                root_dir=root,
+                snapshot_date="2026-12-09",
+                series_records=clean_series,
+                parsed_acts=parsed_map,
+                citations=cits,
+                title_index=tindex,
+            )
+            proved_by_kind = {p.kind: p for p in proved}
+            self.assertIn("duplicate_sibling_number", proved_by_kind)
+            self.assertIn("dangling_internal_ref", proved_by_kind)
+            self.assertIn("repealed_internal_ref", proved_by_kind)
+            self.assertIn("dangling_external_ref", proved_by_kind)
+            self.assertIn("repealed_target_act", proved_by_kind)
+
+            rep_faults = [p for p in proved if p.kind == "repealed_target_act"]
+            self.assertEqual(len(rep_faults), 1)
+            self.assertEqual(rep_faults[0].source_path, "/s/10/ss/4")
+
+            verified_json = root / "verified.json"
+            verified_json.write_text(
+                json.dumps(
+                    {
+                        "module": "AusLawGen",
+                        "count": len(proved),
+                        "verified_theorems": [p.lean_theorem for p in proved],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            summary = export_verified_results(
+                root_dir=root,
+                snapshot_date="2026-12-09",
+                corpus_stats={"in_force_compilations_parsed": 2},
+                proved_candidates=proved,
+                mechanical_faults=mech,
+                verified_theorems_json=verified_json,
+            )
+            self.assertEqual(summary["totals"]["proved"], len(proved))
+            self.assertEqual(summary["totals"]["mechanical"], len(mech))
+
+    def test_chunked_bst_preserves_every_key_in_strict_order(self) -> None:
+        for n in (0, 1, 2, 15, 16, 17, 255, 256, 257, 258, 512, 513, 600):
+            items = [f"{{ pathIdx := {i}, status := .active, siblingCount := 1 }}" for i in range(1, n + 1)]
+            code = _render_chunked_tree("ProvTree", "provs", items, chunk_size=16)
+            found = [int(x) for x in re.findall(r"pathIdx := ([0-9]+)", code)]
+            self.assertEqual(len(found), n)
+            self.assertEqual(sorted(found), list(range(1, n + 1)))
+
+    def test_human_citation_formatting(self) -> None:
+        self.assertEqual(
+            human_citation("Corporations Act 2001", "/s/601ED/ss/5/p/a"),
+            "Corporations Act 2001 (Cth) s 601ED(5)(a)",
+        )
+        self.assertEqual(
+            human_citation("Competition and Consumer Act 2010", "/sch/2/s/18/ss/1"),
+            "Competition and Consumer Act 2010 (Cth) sch 2 s 18(1)",
+        )
+
+    def test_zero_comments_or_docstrings_in_code(self) -> None:
+        import ast
+        import tokenize
+
+        repo_root = Path(__file__).resolve().parents[1]
+        for py_file in list((repo_root / "python").rglob("*.py")) + list(
+            (repo_root / "tests").rglob("*.py")
+        ):
+            with py_file.open("rb") as fh:
+                for tok in tokenize.tokenize(fh.readline):
+                    if tok.type == tokenize.COMMENT:
+                        self.assertTrue(
+                            tok.start[0] == 1 and tok.string.startswith("#!"),
+                            f"Forbidden comment in {py_file}:{tok.start[0]}: {tok.string}",
+                        )
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                    self.assertIsNone(
+                        ast.get_docstring(node, clean=False),
+                        f"Forbidden docstring in {py_file}",
+                    )
+
+        for sh_file in (repo_root / "scripts").rglob("*.sh"):
+            for lineno, line in enumerate(sh_file.read_text(encoding="utf-8").splitlines(), start=1):
+                stripped = line.lstrip()
+                if stripped.startswith("#"):
+                    self.assertTrue(
+                        lineno == 1 and stripped.startswith("#!"),
+                        f"Forbidden shell comment in {sh_file}:{lineno}",
+                    )
+
+        for lean_file in (repo_root / "AusLaw").rglob("*.lean"):
+            txt = lean_file.read_text(encoding="utf-8")
+            self.assertNotIn("/-", txt, f"Forbidden block comment in {lean_file}")
+            for lineno, line in enumerate(txt.splitlines(), start=1):
+                if "--" in line and '"--' not in line:
+                    self.fail(f"Forbidden Lean comment in {lean_file}:{lineno}")
+
+
+if __name__ == "__main__":
+    unittest.main()
