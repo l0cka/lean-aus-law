@@ -5,13 +5,13 @@ inductive ActStatus where
   | repealed
   | ceased
   | neverEffective
-  deriving DecidableEq, Repr
+  deriving Repr
 
 inductive ProvisionStatus where
   | active
   | repealed
   | uncommenced
-  deriving DecidableEq, Repr
+  deriving Repr
 
 inductive FaultKind where
   | danglingInternalRef
@@ -19,41 +19,41 @@ inductive FaultKind where
   | danglingExternalRef
   | repealedTargetProvision
   | duplicateSiblingNumber
-  deriving DecidableEq, Repr
+  deriving Repr
 
 structure ActEntry where
-  actIdx : UInt32
+  actIdx : Nat
   status : ActStatus
-  deriving DecidableEq, Repr
+  deriving Repr
 
 structure ProvisionEntry where
-  pathIdx : UInt32
+  pathIdx : Nat
   status : ProvisionStatus
-  siblingCount : UInt16
-  deriving DecidableEq, Repr
+  siblingCount : Nat
+  deriving Repr
 
 inductive ActTree where
   | leaf
   | node (left : ActTree) (entry : ActEntry) (right : ActTree)
-  deriving DecidableEq, Repr
+  deriving Repr
 
 inductive ProvTree where
   | leaf
   | node (left : ProvTree) (entry : ProvisionEntry) (right : ProvTree)
-  deriving DecidableEq, Repr
+  deriving Repr
 
 structure CrossRef where
-  refId : UInt32
-  sourceActIdx : UInt32
-  sourcePathIdx : UInt32
-  targetActIdx : UInt32
-  targetPathIdx : UInt32
-  deriving DecidableEq, Repr
+  refId : Nat
+  sourceActIdx : Nat
+  sourcePathIdx : Nat
+  targetActIdx : Nat
+  targetPathIdx : Nat
+  deriving Repr
 
 structure VerifiedFault where
   faultId : String
   theoremName : String
   kind : FaultKind
-  deriving DecidableEq, Repr
+  deriving Repr
 
 end AusLaw.Kernel

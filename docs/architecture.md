@@ -54,7 +54,7 @@ OPC generates `.epub` XHTML 1.1 (`OEBPS/document_*/document_*.html`) directly fr
 
 Inside Lean 4's pure trusted kernel reducer (`rfl` definitional reduction, without `native_decide` or even `propext` from `by decide`), `Array` indexing reduces via `List` traversal in $O(n)$ steps. To make pure zero-axiom kernel verification $O(\log n)$ (~12–15 reductions per proof) even on 25,000-provision statutes:
 
-- `AusLaw.Kernel.Types` defines explicit inductive binary search trees (`ActTree` and `ProvTree`) keyed by bijective interned `UInt32` IDs (`actIdx` and per-Act `pathIdx`).
+- `AusLaw.Kernel.Types` defines explicit inductive binary search trees (`ActTree` and `ProvTree`) keyed by bijective interned `Nat` IDs (`actIdx` and per-Act `pathIdx`) compared via primitive `Nat.beq` / `Nat.blt` and direct `Bool` pattern matches (zero `UInt32`/`Decidable`/`propext` dependencies).
 - `codegen.py` constructs height-balanced BST literals in:
   - `AusLaw/Index/Acts.lean`: global `registerActs : ActTree` + `theorem register_acts_valid : isValidActTree registerActs = true := rfl`.
   - `AusLaw/Acts/<SeriesId>.lean`: per-Act `provs : ProvTree` + `theorem provs_valid : isValidProvTree provs = true := rfl`.
