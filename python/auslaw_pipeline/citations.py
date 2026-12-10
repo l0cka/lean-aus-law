@@ -507,11 +507,28 @@ def _resolve_relative_path(
         if len(parens) == 2:
             if parens[1].isdigit():
                 return None
+            if parens[0] and parens[0][0].isdigit():
+                return format_path(
+                    unit_prefix
+                    + (
+                        Segment(sub_kind, parens[0]),
+                        Segment(SegmentKind.PARAGRAPH, parens[1]),
+                    )
+                )
+            if enclosing_sub is not None:
+                return format_path(
+                    unit_prefix
+                    + (
+                        enclosing_sub,
+                        Segment(SegmentKind.PARAGRAPH, parens[0]),
+                        Segment(SegmentKind.SUBPARAGRAPH, parens[1]),
+                    )
+                )
             return format_path(
                 unit_prefix
                 + (
-                    Segment(sub_kind, parens[0]),
-                    Segment(SegmentKind.PARAGRAPH, parens[1]),
+                    Segment(SegmentKind.PARAGRAPH, parens[0]),
+                    Segment(SegmentKind.SUBPARAGRAPH, parens[1]),
                 )
             )
         return None
@@ -1075,7 +1092,7 @@ def extract_and_resolve_citations(
                                             and q_kind not in ("this_act", "internal_schedule")
                                         ):
                                             continue
-                                        if q_kind == "internal_schedule" and opt_sch:
+                                        if opt_sch and q_kind in ("internal_schedule", "this_act"):
                                             root_p = (Segment(SegmentKind.SCHEDULE, opt_sch),)
                                         elif q_kind == "this_act":
                                             root_p = ()

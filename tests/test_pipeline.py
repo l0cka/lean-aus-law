@@ -450,6 +450,8 @@ class AusLawPipelineTests(unittest.TestCase):
                 <p class="ActHead5"><span class="CharSectno">210</span> Arrest powers</p>
                 <p class="subsection">(1) An officer may arrest for:</p>
                 <p class="paragraph">(a) an offence against subsection 233BAA(4) or (5), 233BABAD(1), (2), (2A) or (2B);</p>
+                <p class="paragraphsub">(i) first subpara;</p>
+                <p class="paragraphsub">(ii) second subpara referencing paragraphs (a)(i) and (ii) and subsection 143.229(3) of Schedule 2 to this Act;</p>
                 <p class="paragraph">(b) an offence against any of the following provisions of the Migration Act 1958:</p>
                 <p class="paragraphsub">(i) section 233A (people smuggling);</p>
                 <p class="ActHead6">Schedule 2—Visa subclasses</p>
