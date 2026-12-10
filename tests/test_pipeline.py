@@ -607,6 +607,7 @@ class AusLawPipelineTests(unittest.TestCase):
                 <p class="Definition"><span class="CharBoldItalic">alpha</span> has the same meaning as in the Beta Act 2021.</p>
                 <p class="Definition"><span class="CharBoldItalic">phantom widget</span> has the same meaning as in the Beta Act 2021.</p>
                 <p class="Definition"><span class="CharBoldItalic">inline widget</span> has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">aliased gamma</span> has the same meaning as gamma has in the Beta Act 2021.</p>
                 <p class="Definition"><span class="CharBoldItalic">loop a</span> means loop b.</p>
                 <p class="Definition"><span class="CharBoldItalic">loop b</span> means loop a.</p>
                 <p class="ActHead5"><span class="CharSectno">10</span> Impossible window</p>

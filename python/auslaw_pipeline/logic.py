@@ -19,7 +19,7 @@ from auslaw_pipeline.models import (
 
 RE_EXT_DEF_IMPORT = re.compile(
     r"\bhas\s+the\s+same\s+meaning\s+as\s+"
-    r"(?:(?:a|an|the)\s+)?(?:(?P<other_term>[A-Za-z][A-Za-z0-9 \-/']{1,60}?)\s+)?"
+    r"(?:(?:a|an|the)\s+)?(?:(?P<other_term>[A-Za-z][A-Za-z0-9 \-/']{1,60}?)\s+(?:has\s+)?)?"
     r"in\s+(?:the\s+)?(?P<title>[A-Z][A-Za-z0-9 ()'\u2019\-—–]+?\b(?:18|19|20)[0-9]{2})\b"
     r"(?P<tail>[^.]{0,120})?\.?\s*$",
     re.IGNORECASE,
