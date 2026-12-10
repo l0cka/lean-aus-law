@@ -170,6 +170,18 @@ class LogicAnalysisResult:
     interval_findings: list[IntervalFinding]
 
 
+ANAPHOR_TARGETS = frozenset(
+    {
+        "that expression",
+        "that term",
+        "the same expression",
+        "the same term",
+        "that phrase",
+        "it",
+    }
+)
+
+
 def _norm_term(raw: str) -> str:
     cleaned = raw.replace("\xa0", " ").replace("\u2011", "-").replace("\u2019", "'")
     cleaned = re.sub(r"\s+", " ", cleaned).strip("*\"'\u201c\u201d.,:;() ")
@@ -177,15 +189,31 @@ def _norm_term(raw: str) -> str:
 
 
 def _term_variants(norm: str) -> tuple[str, ...]:
-    out = [norm]
-    if norm.endswith("s") and len(norm) > 3:
-        out.append(norm[:-1])
-    elif len(norm) > 2:
-        out.append(norm + "s")
+    bases: list[str] = [norm]
+    m_par = re.match(r"^([^(]{2,80}?)\s*\(([^)]{2,80})\)$", norm)
+    if m_par:
+        outer = m_par.group(1).strip()
+        inner = m_par.group(2).strip()
+        if outer and outer not in bases:
+            bases.append(outer)
+        if inner and inner not in bases:
+            bases.append(inner)
+    out: list[str] = []
+    for b in bases:
+        if b not in out:
+            out.append(b)
+        if b.endswith("s") and len(b) > 3 and b[:-1] not in out:
+            out.append(b[:-1])
+        elif len(b) > 2 and (b + "s") not in out:
+            out.append(b + "s")
     return tuple(out)
 
 
-def _has_inline_definition_in_act(
+def _norm_haystack(raw: str) -> str:
+    return raw.replace("\xa0", " ").replace("\u2011", "-").replace("\u2019", "'").lower()
+
+
+def _term_appears_anywhere_in_act(
     target_act: ParsedAct,
     term: str,
     cache: dict[tuple[str, str], bool],
@@ -194,22 +222,15 @@ def _has_inline_definition_in_act(
     if ckey in cache:
         return cache[ckey]
     escaped = "|".join(re.escape(v) for v in _term_variants(term))
-    pat_prose = re.compile(
-        rf"(?:^|[\s(\"\u201c])(?:{escaped})(?:[\"\u201d])?\s*(?:means|includes|has\s+the\s+(?:same\s+)?meaning|is\s+defined\s+as|:\s*see\b)",
-        re.IGNORECASE,
-    )
-    pat_head = re.compile(
-        rf"\b(?:meaning|definition)\s+of\s+(?:a\s+|an\s+|the\s+)?(?:{escaped})\b",
-        re.IGNORECASE,
-    )
+    pat = re.compile(rf"(?<![a-z0-9])(?:{escaped})(?![a-z0-9])")
     found = False
     for pnode in target_act.provisions.values():
         if pnode.status != ProvisionStatus.ACTIVE:
             continue
-        if pnode.heading and pat_head.search(pnode.heading):
+        if pnode.heading and pat.search(_norm_haystack(pnode.heading)):
             found = True
             break
-        if pnode.text and pat_prose.search(pnode.text):
+        if pnode.text and pat.search(_norm_haystack(pnode.text)):
             found = True
             break
     cache[ckey] = found
@@ -257,7 +278,11 @@ def _analyze_definitions(
                         and trec.series_id in parsed_acts
                     ):
                         other_raw = m_ext.group("other_term")
-                        tgt_term = _norm_term(other_raw) if other_raw else src_term
+                        if other_raw:
+                            norm_other = _norm_term(other_raw)
+                            tgt_term = src_term if norm_other in ANAPHOR_TARGETS else norm_other
+                        else:
+                            tgt_term = src_term
                         if (
                             tgt_term
                             and len(tgt_term) >= 2
@@ -285,7 +310,7 @@ def _analyze_definitions(
                             if (
                                 len(t_terms) >= 3
                                 and not any(v in t_terms for v in _term_variants(tgt_term))
-                                and not _has_inline_definition_in_act(t_act, tgt_term, inline_cache)
+                                and not _term_appears_anywhere_in_act(t_act, tgt_term, inline_cache)
                             ):
                                 phantom_entries[src_key] = tgt_key
                                 phantom_findings.append(
@@ -305,7 +330,8 @@ def _analyze_definitions(
                                         cycle_keys=(),
                                         evidence=(
                                             f"'{d.term}' imports definition '{tgt_term}' from "
-                                            f"'{trec.name}' ({trec.series_id}), which defines no such term"
+                                            f"'{trec.name}' ({trec.series_id}), where '{tgt_term}' "
+                                            f"does not appear anywhere in the active text"
                                         ),
                                     )
                                 )
@@ -343,6 +369,8 @@ def _analyze_definitions(
         while curr is not None and curr in pure_edges:
             if curr in pos_map:
                 raw_cycle = path_list[pos_map[curr] :]
+                if len(raw_cycle) < 2:
+                    break
                 min_i = min(range(len(raw_cycle)), key=lambda idx: raw_cycle[idx])
                 canon_cycle = tuple(raw_cycle[min_i:] + raw_cycle[:min_i])
                 if canon_cycle not in seen_cycles:

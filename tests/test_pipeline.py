@@ -608,6 +608,9 @@ class AusLawPipelineTests(unittest.TestCase):
                 <p class="Definition"><span class="CharBoldItalic">phantom widget</span> has the same meaning as in the Beta Act 2021.</p>
                 <p class="Definition"><span class="CharBoldItalic">inline widget</span> has the same meaning as in the Beta Act 2021.</p>
                 <p class="Definition"><span class="CharBoldItalic">aliased gamma</span> has the same meaning as gamma has in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">registered plan</span> has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">g</span><span class="CharBoldItalic">amma</span> has the same meaning as that expression has in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">taxed amount</span> means the taxed amount.</p>
                 <p class="Definition"><span class="CharBoldItalic">loop a</span> means loop b.</p>
                 <p class="Definition"><span class="CharBoldItalic">loop b</span> means loop a.</p>
                 <p class="ActHead5"><span class="CharSectno">10</span> Impossible window</p>
@@ -641,6 +644,7 @@ class AusLawPipelineTests(unittest.TestCase):
                 <p class="Definition"><span class="CharBoldItalic">delta</span> means a liquid device.</p>
                 <p class="ActHead5"><span class="CharSectno">9</span> Meaning of inline widget</p>
                 <p class="subsection">(1) An inline widget means a widget defined outside a Definition block.</p>
+                <p class="subsection">(6) A registered plan is a plan registered before 2003.</p>
                 """,
             )
             p1 = parse_compilation_archives("C2020A00101", "C2026C00101", "Alpha Act 2020", [act1_epub])
