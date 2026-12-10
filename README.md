@@ -29,7 +29,7 @@
 | Extracted statutory definitions | **91,569** |
 | Resolved statutory citations checked | **390,096** |
 | Unmapped raw-EPUB headings filtered by falsification gate | **1,308** |
-| Compiled Lean 4 zero-axiom theorems (`rfl`, `axioms = []`) | **13,755** |
+| Compiled Lean 4 zero-axiom theorems (`rfl`, `axioms = []`) | **13,873** |
 
 ### Tier 1 — High-Precision Live Cross-Reference Faults (`1,286` Operative, ~94–97% Blind-Audit Verified)
 
@@ -42,6 +42,24 @@ Across a 48-row independent stratified random spot check (seed `99`), the four r
 | `repealed_target_provision` | 97 | 78 | **175** | 489 |
 | `repealed_internal_ref` | 156 | 5 | **161** | 344 |
 | **Tier 1 Subtotal (`proved`, operative)** | **671** | **615** | **1,286** | **2,933** |
+
+### Tier 1B — Logical Contradiction & Definition-Graph Proofs (`family = "logic"`, `117` Theorems)
+
+Using zero-axiom Lean 4 predicates over `DefTree` (`isPhantomImportedDef`, `isCircularDefCycle`) and scaled integer `Interval` arithmetic (`isUnsatisfiableInterval`, `isBoundaryGapWitness`, `isBoundaryOverlapWitness`):
+
+| Logic Fault Kind | Principal Acts (Op.) | Legislative Instruments (Op.) | Transitional | Verified Outcome |
+| :--- | ---: | ---: | ---: | :--- |
+| `phantom_imported_definition` | 75 | 36 | 1 | Active definitions importing terms (`"has the same meaning as in <Target Act>"`) that do not exist in the target Act's definitions, headings, or prose |
+| `circular_definition` | 3 | 0 | 0 | 3 self-referential formula-variable definitions in *ITAA 1936*; **0** multi-Act or mutual circular cycles across 91,569 definitions |
+| `numeric_boundary_gap` | 1 | 1 | 0 | Only 2 strict `< w / > w` sibling pairs across 1.55M provisions (both benign upon prose check: whole-dollar rounding and pre/post-waiver day totals) |
+| `unsatisfiable_numeric_interval` | 0 | 0 | 0 | **0** unsatisfiable conjunctive numeric/temporal windows found across all 24,840 laws |
+| `numeric_boundary_overlap` | 0 | 0 | 0 | **0** conflicting inclusive boundary overlaps found across all 24,840 laws |
+
+Notable prose-verified `phantom_imported_definition` examples:
+- *Social Security (Administration) Act 1999* s 123SB & s 123TC ([C2026C00442](https://www.legislation.gov.au/C2026C00442)) — imports `registered parenting plan` from *Family Law Act 1975* (abolished & repealed in 2003; theorem `AusLaw.Proofs.C2004A00580.fault_logic_3b906663c4bc`).
+- *Family Law Act 1975* s 4(1) ([C2025C00341](https://www.legislation.gov.au/C2025C00341)) — imports `vested bankruptcy property` from *Bankruptcy Act 1966*, which defines no such term (`AusLaw.Proofs.C2004A00275.fault_logic_bc1a2483aa19`).
+- *Income Tax Assessment Act 1936* s 6(1) ([C2026C00454](https://www.legislation.gov.au/C2026C00454)) — imports `shareholders' funds` from *Life Insurance Act 1995*, which defines no such term (`AusLaw.Proofs.C1936A00027.fault_logic_5ab5c3564617`).
+- *Environment Protection and Biodiversity Conservation Act 1999* sch 1 s 59(3) ([C2026C00369](https://www.legislation.gov.au/C2026C00369)) — imports `removal` from *Migration Act 1958*, which defines no such term (`AusLaw.Proofs.C2004A00485.fault_logic_beb37556d720`).
 
 ### Tier 2 — Official OPC & Federal Register Mechanical Findings (`1,004` Total)
 
@@ -59,7 +77,7 @@ Extracted directly from Federal Register metadata, OPC `nameHistory`, and OPC En
 
 ### Tier 3 — Additional Internal & Structural Proofs (With Precision Caveats)
 
-[`results/proved.csv`](results/proved.csv) also ships two broader categories proved against the extracted AST (`12,633` total proved rows across all tiers). Blind random sampling shows these still carry non-trivial parser noise from heterogeneous legacy agency Word documents, technical standards, method statements, and munitions lists, so they are reported separately from Tier 1:
+[`results/proved.csv`](results/proved.csv) also ships two broader categories proved against the extracted AST (`12,750` total proved rows across all tiers). Blind random sampling shows these still carry non-trivial parser noise from heterogeneous legacy agency Word documents, technical standards, method statements, and munitions lists, so they are reported separately from Tier 1:
 
 | Fault Kind | Principal Acts (Op.) | Legislative Instruments (Op.) | Transitional | Caveat from Blind Spot Check |
 | :--- | ---: | ---: | ---: | :--- |
@@ -120,8 +138,8 @@ flowchart LR
     B --> C["OPC AST & Endnote 4 Parser (1,548,535 Active Nodes)"]
     C --> D["Recursive-Descent Citation Parser (390,096 Edges + Context Tag)"]
     D --> E["Raw-EPUB Falsification Gate (1,308 Parser Gaps Filtered)"]
-    E --> F["Sharded Lean 4 BST Codegen (AusLaw/Acts/*.lean)"]
-    F --> G["Lean 4 Kernel ('rfl', 0 Axioms) + auslaw-audit (13,755 Theorems)"]
+    E --> F["Sharded Lean 4 BST Codegen (AusLaw/Acts/*.lean + Defs.lean)"]
+    F --> G["Lean 4 Kernel ('rfl', 0 Axioms) + auslaw-audit (13,873 Theorems)"]
     G --> H["results/proved.{jsonl,csv}"]
     C --> I["Mechanical & Endnote 4 Linter"]
     D --> I

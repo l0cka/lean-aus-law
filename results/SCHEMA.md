@@ -18,7 +18,7 @@ All files in `results/` correspond to a single deterministic Federal Register of
 | `snapshot_date` | `string` | No | ISO-8601 date (`YYYY-MM-DD`) of the Register snapshot. |
 | `basis` | `string` | No | `"proved"` or `"mechanical"`. |
 | `context` | `string` | No | `"operative"` (live substantive provision) or `"transitional"` (transitional/consequential/saving Act, Part, Schedule, or historical framing clause). |
-| `family` | `string` | No | `"cross_reference"`, `"structure"`, `"editorial"`, `"lifecycle"`, or `"definition"`. |
+| `family` | `string` | No | `"cross_reference"`, `"logic"`, `"structure"`, `"editorial"`, `"lifecycle"`, or `"definition"`. |
 | `kind` | `string` | No | Specific defect code (see table below). |
 | `source_series_id` | `string` | No | Federal Register Title ID of the Act containing the fault (e.g. `"C2004A00818"`). |
 | `source_compilation_id` | `string` | No | Federal Register Version/Compilation ID in force on `snapshot_date` (e.g. `"C2026C00117"`). |
@@ -43,6 +43,11 @@ All files in `results/` correspond to a single deterministic Federal Register of
 - `dangling_external_ref` (`family = "cross_reference"`): Cited target Principal Act is `InForce`, and the cited provision path is absent from its compiled AST.
 - `repealed_target_provision` (`family = "cross_reference"`): Cited target Principal Act is `InForce`, and the cited provision path is recorded as `rep` / `exp` in the target Act's Endnote 4.
 - `duplicate_sibling_number` (`family = "structure"`): Multiple active sibling provisions share the exact same canonical path designator (`siblingCount > 1`).
+- `phantom_imported_definition` (`family = "logic"`): Active definition explicitly imports a term from an in-force target Act (`"has the same meaning as in <Target Act>"`), and the target Act defines no such term in its definitions, headings, or prose (`isPhantomImportedDef`).
+- `circular_definition` (`family = "logic"`): Closed redirect cycle in the extracted definition graph with no grounding base case (`isCircularDefCycle`).
+- `unsatisfiable_numeric_interval` (`family = "logic"`): Conjunctive numeric or temporal bounds in one clause admit no natural-number solution (`isUnsatisfiableInterval`).
+- `numeric_boundary_gap` (`family = "logic"`): Adjacent strict sibling bounds (`< w` and `> w`) leave exact boundary witness `w` uncovered (`isBoundaryGapWitness`).
+- `numeric_boundary_overlap` (`family = "logic"`): Adjacent inclusive sibling bounds (`<= w` and `>= w`) with distinct outcomes collide at exact witness `w` (`isBoundaryOverlapWitness`).
 
 ### `basis = "mechanical"`
 - `opc_misdescribed_amendment_unincorporated` (`family = "editorial"`): Endnote 4 records `(md not incorp)` for an enacted amendment that could not be incorporated.
