@@ -15,8 +15,11 @@ unsafe def runAudit (moduleName : Name) (outPath : System.FilePath) : IO UInt32 
       hasPrefix cname `AusLaw.Proofs ||
       hasPrefix cname `AusLaw.Index ||
       hasPrefix cname `AusLaw.Acts ||
+      hasPrefix cname `AusLaw.Hazards ||
       hasPrefix cname `AusLaw.SmokeTest
-    if isTarget then
+    let isTheory :=
+      hasPrefix cname `AusLaw.Theory && (declRangeExt.find? env cname).isSome
+    if isTarget || isTheory then
       match cinfo with
       | ConstantInfo.thmInfo _ =>
         let (_, s) := (CollectAxioms.collect cname).run env |>.run {}

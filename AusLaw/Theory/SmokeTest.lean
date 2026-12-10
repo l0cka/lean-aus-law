@@ -1,4 +1,4 @@
-import AusLaw.Theory.StatutoryVerification
+import AusLaw.Theory.Binding
 
 namespace AusLaw.Theory.Example
 
@@ -99,6 +99,12 @@ def aliasRank : ExScope × ExScope × ExTerm → Nat
   | (.part3, _, .employee) => 1
   | (.act,   _, .worker)   => 2
   | (.part3, _, .worker)   => 3
+
+def lexicalCycleRank : ExScope × ExScope × ExTerm → Nat
+  | (.act,   _, .employee) => 0
+  | (.act,   _, .worker)   => 1
+  | (.part3, _, .worker)   => 2
+  | (.part3, _, .employee) => 3
 
 end AusLaw.Theory.Example
 
@@ -327,5 +333,155 @@ theorem mutual_exclusion_has_two_meanings {σ : Type} (baseA baseB : σ → Prop
     fun _ => Iff.rfl,
     fun _ => ⟨fun h => ⟨h, fun hax => hax.2 h⟩, fun h => h.1⟩,
     ha, fun h => h.2 hb⟩
+
+theorem ordinary_sense_reference_has_one_meaning {σ : Type} (base p a0 : σ → Prop) :
+    ∃ a b : σ → Prop,
+      (∀ x, a x ↔ (base x ∧ ¬ b x)) ∧ (∀ x, b x ↔ (a0 x ∧ p x)) ∧
+      ∀ a' b' : σ → Prop,
+        (∀ x, a' x ↔ (base x ∧ ¬ b' x)) → (∀ x, b' x ↔ (a0 x ∧ p x)) →
+        ∀ x, (a' x ↔ a x) ∧ (b' x ↔ b x) :=
+  ⟨fun x => base x ∧ ¬ (a0 x ∧ p x), fun x => a0 x ∧ p x,
+    fun _ => Iff.rfl,
+    fun _ => Iff.rfl,
+    fun _ _ ha hb x =>
+      ⟨⟨fun h => ⟨((ha x).mp h).1, fun hq => ((ha x).mp h).2 ((hb x).mpr hq)⟩,
+        fun h => (ha x).mpr ⟨h.1, fun hbx => h.2 ((hb x).mp hbx)⟩⟩,
+       hb x⟩⟩
+
+theorem alias_corpus_has_binding_hazard :
+    BindingHazard exHierarchy aliasCorpus .act .part3 .worker .employee :=
+  ⟨Exists.intro ExScope.part3 ⟨Inherits.self, rfl, rfl⟩,
+   Exists.intro Qualifier.means
+     (Exists.intro (2, DefExpr.termRef ExTerm.employee none) ⟨Or.inl rfl, ⟨rfl, rfl⟩⟩),
+   Exists.intro Qualifier.deemsPos
+     (Exists.intro (3, DefExpr.prim ExPrim.labourHire) (Or.inl rfl))⟩
+
+theorem lexical_reading_stops_at_printed_scope
+    (x0 : ExTerm → ExWorker → Prop) (I : ExTerm → ExScope → ExScope → ExWorker → Prop)
+    (hcl : SatisfiesClosure exHierarchy (lexicalCorpus aliasCorpus) noOverride exPrimVal x0 I) :
+    ¬ diag I .worker .part3 labourHireOnly := by
+  intro hw
+  have h0 : (I .worker .act .part3 labourHireOnly ∧ ¬ (False ∨ False)) ∨ False ∨ False :=
+    (hcl .worker .part3 .part3 labourHireOnly).mp hw
+  have hwa : I .worker .act .part3 labourHireOnly :=
+    h0.elim (fun hb => hb.1) (fun hp => hp.elim False.elim False.elim)
+  have h1 : ((I .employee .act .act labourHireOnly ∨ False) ∧ ¬ (False ∨ False)) ∨
+      False ∨ False :=
+    (hcl .worker .act .part3 labourHireOnly).mp hwa
+  have h2 : I .employee .act .act labourHireOnly :=
+    h1.elim (fun hb => hb.1.elim id False.elim) (fun hp => hp.elim False.elim False.elim)
+  have h3 : ((false = true ∨ False) ∧ ¬ (False ∨ False)) ∨ False ∨ False :=
+    (hcl .employee .act .act labourHireOnly).mp h2
+  exact h3.elim
+    (fun hb => hb.1.elim (fun hs => absurd hs (by decide)) False.elim)
+    (fun hp => hp.elim False.elim False.elim)
+
+theorem binding_hazard_changes_meaning
+    (x0 : ExTerm → ExWorker → Prop) (I₁ I₂ : ExTerm → ExScope → ExScope → ExWorker → Prop)
+    (hcl₁ : SatisfiesClosure exHierarchy aliasCorpus noOverride exPrimVal x0 I₁)
+    (hcl₂ : SatisfiesClosure exHierarchy (lexicalCorpus aliasCorpus) noOverride exPrimVal x0 I₂) :
+    diag I₁ .worker .part3 labourHireOnly ∧ ¬ diag I₂ .worker .part3 labourHireOnly :=
+  ⟨(read_in_reaches_inherited_definition x0 I₁ hcl₁).2.1,
+   lexical_reading_stops_at_printed_scope x0 I₂ hcl₂⟩
+
+theorem inherits_from_act_stays
+    {corpus : DefCorpus ExScope ExTerm ExPrim ExWorker} {x : ExTerm} {t : ExScope}
+    (h : Inherits exHierarchy corpus x .act t) : t = .act := by
+  induction h with
+  | self => rfl
+  | @up q p _ _ hp ih =>
+    subst ih
+    cases hp
+
+theorem no_scoped_ref_in_prim {z : ExTerm} {s₀ : ExScope} {i : Nat} {p : ExPrim} :
+    ∀ {c : ClauseRef ExScope ExTerm ExPrim ExWorker},
+      InList c [(i, DefExpr.prim p)] → DefExpr.HasRef z (some s₀) c.2 → False
+  | _, Or.inl rfl, h    => h
+  | _, Or.inr hnil, _   => hnil
+
+theorem no_scoped_ref_in_unscoped {z z₀ : ExTerm} {s₀ : ExScope} {i : Nat} :
+    ∀ {c : ClauseRef ExScope ExTerm ExPrim ExWorker},
+      InList c [(i, DefExpr.termRef z₀ none)] → DefExpr.HasRef z (some s₀) c.2 → False
+  | _, Or.inl rfl, h    => Option.noConfusion h.2
+  | _, Or.inr hnil, _   => hnil
+
+theorem readings_agree_above_the_hazard
+    (x0 : ExTerm → ExWorker → Prop) (I₁ I₂ : ExTerm → ExScope → ExScope → ExWorker → Prop)
+    (hcl₁ : SatisfiesClosure exHierarchy aliasCorpus noOverride exPrimVal x0 I₁)
+    (hcl₂ : SatisfiesClosure exHierarchy (lexicalCorpus aliasCorpus) noOverride exPrimVal x0 I₂)
+    (y : ExTerm) (e : ExWorker) :
+    diag I₁ y .act e ↔ diag I₂ y .act e :=
+  readings_agree_where_hazard_free exHierarchy aliasCorpus noOverride exPrimVal x0
+    alias_corpus_is_ranked hcl₁ hcl₂ (fun r => r = ExScope.act)
+    (fun r hr d t x z hinh hhaz => by
+      subst hr
+      have ht := inherits_from_act_stays hinh
+      subst ht
+      exact Exists.elim hhaz.1 (fun c hc => by
+        have hcact := inherits_from_act_stays hc.1
+        subst hcact
+        cases hc.2.2))
+    (fun r hr s x α c z s₀ hinh hin href => by
+      subst hr
+      have hs := inherits_from_act_stays hinh
+      subst hs
+      cases x <;> cases α <;>
+        first
+          | exact False.elim hin
+          | exact False.elim (no_scoped_ref_in_prim hin href)
+          | exact False.elim (no_scoped_ref_in_unscoped hin href))
+    .act y e rfl
+
+theorem lexical_cycle_worker_edge {ru dw rdw : ExScope} {xw : ExTerm}
+    {c : ClauseRef ExScope ExTerm ExPrim ExWorker}
+    (hin : InList c [(2, DefExpr.termRef ExTerm.employee (some ExScope.act))])
+    (hu : DefExpr.UsesTermAt ru dw xw c.2) :
+    lexicalCycleRank (dw, rdw, xw) < lexicalCycleRank (.act, ru, .worker) := by
+  cases hin with
+  | inl hc =>
+    subst hc
+    have hd : dw = ExScope.act := hu.1
+    have hx : xw = ExTerm.employee := hu.2
+    subst hd
+    subst hx
+    exact lt_of_ble rfl
+  | inr hf => exact False.elim hf
+
+theorem lexical_cycle_employee_edge {ru dw rdw : ExScope} {xw : ExTerm}
+    {c : ClauseRef ExScope ExTerm ExPrim ExWorker}
+    (hin : InList c [(3, DefExpr.termRef ExTerm.worker (some ExScope.part3))])
+    (hu : DefExpr.UsesTermAt ru dw xw c.2) :
+    lexicalCycleRank (dw, rdw, xw) < lexicalCycleRank (.part3, ru, .employee) := by
+  cases hin with
+  | inl hc =>
+    subst hc
+    have hd : dw = ExScope.part3 := hu.1
+    have hx : xw = ExTerm.worker := hu.2
+    subst hd
+    subst hx
+    exact lt_of_ble rfl
+  | inr hf => exact False.elim hf
+
+theorem lexical_reading_breaks_read_in_cycle :
+    IsRankedDAG (DefDepEdge exHierarchy (lexicalCorpus readInCycleCorpus)) := by
+  refine ⟨lexicalCycleRank, ?_⟩
+  intro ⟨du, ru, xu⟩ ⟨dw, rdw, xw⟩ hdep
+  cases hdep with
+  | inl hbody =>
+    rcases hbody with ⟨α, c, hin, hu, _⟩
+    cases du <;> cases xu <;> cases α <;>
+      first
+        | exact False.elim hin
+        | exact False.elim (no_uses_in_prim hin hu)
+        | exact lexical_cycle_worker_edge hin hu
+        | exact lexical_cycle_employee_edge hin hu
+  | inr hinh =>
+    cases du with
+    | act   => cases hinh.2.1
+    | part3 =>
+      cases hinh.2.1
+      have hx : xw = xu := hinh.2.2.2
+      subst hx
+      cases xw <;> exact lt_of_ble rfl
 
 end AusLaw.SmokeTest.ScopedDefinitions
