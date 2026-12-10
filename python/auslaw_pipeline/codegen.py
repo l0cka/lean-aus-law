@@ -5,6 +5,7 @@ import shutil
 from typing import Any
 
 from auslaw_pipeline.citations import TitleIndex, is_amending_like_title, normalize_act_title
+from auslaw_pipeline.logic import analyze_logical_contradictions
 from auslaw_pipeline.models import (
     ActRecord,
     ActStatus,
@@ -88,6 +89,17 @@ def _render_chunked_tree(
     top_expr = _stitch(0, len(leaves) - 1, indent=2)
     lines.append(f"def {root_name} : {type_name} :=\n  {top_expr}\n")
     return "\n".join(lines)
+
+
+def _render_opt_bound(bound: tuple[int, bool] | None) -> str:
+    if bound is None:
+        return "none"
+    val, inc = bound
+    return f"(some {{ value := {val}, inclusive := {'true' if inc else 'false'} }})"
+
+
+def _render_interval(lo: tuple[int, bool] | None, hi: tuple[int, bool] | None) -> str:
+    return f"{{ lo := {_render_opt_bound(lo)}, hi := {_render_opt_bound(hi)} }}"
 
 
 def generate_lean_corpus_and_candidates(
@@ -329,6 +341,147 @@ def generate_lean_corpus_and_candidates(
         )
         candidate_faults[fid] = (frec, lean_decl, {f"AusLaw.Acts.{tsid}"})
 
+    logic_res = analyze_logical_contradictions(parsed_acts, title_index)
+    all_logic_terms: set[str] = set()
+    for (k_sid, k_term), tgt_val in logic_res.def_entries.items():
+        all_logic_terms.add(k_term)
+        if tgt_val is not None:
+            all_logic_terms.add(tgt_val[1])
+    for df in logic_res.def_findings:
+        all_logic_terms.add(df.src_key[1])
+        all_logic_terms.add(df.tgt_key[1])
+        for _, ct in df.cycle_keys:
+            all_logic_terms.add(ct)
+    term_to_idx: dict[str, int] = {
+        term: idx for idx, term in enumerate(sorted(all_logic_terms), start=1)
+    }
+
+    for df in logic_res.def_findings:
+        sid = df.source_series_id
+        tsid = df.target_series_id
+        if sid not in act_to_idx or tsid not in act_to_idx:
+            continue
+        fid = make_fault_id(
+            "proved",
+            df.kind,
+            sid,
+            df.source_path,
+            tsid,
+            None,
+            df.raw_text,
+        )
+        if fid in candidate_faults:
+            continue
+        short_hex = fid.rsplit("-", 1)[-1]
+        thm_local = f"fault_logic_{short_hex}"
+        full_thm = f"AusLaw.Proofs.{sid}.{thm_local}"
+        if df.kind == "circular_definition":
+            if any(ck[0] not in act_to_idx for ck in df.cycle_keys):
+                continue
+            cyc_expr = ", ".join(
+                f"{{ actIdx := {act_to_idx[ck[0]]}, termIdx := {term_to_idx[ck[1]]} }}"
+                for ck in df.cycle_keys
+            )
+            lean_decl = (
+                f"theorem {thm_local} :\n"
+                f"    isValidDefTree AusLaw.Index.Defs.defGraph = true ∧\n"
+                f"    isCircularDefCycle AusLaw.Index.Defs.defGraph [{cyc_expr}] = true :=\n"
+                f"  ⟨AusLaw.Index.Defs.def_graph_valid, rfl⟩\n"
+            )
+        else:
+            src_k_expr = f"{{ actIdx := {act_to_idx[df.src_key[0]]}, termIdx := {term_to_idx[df.src_key[1]]} }}"
+            tgt_k_expr = f"{{ actIdx := {act_to_idx[df.tgt_key[0]]}, termIdx := {term_to_idx[df.tgt_key[1]]} }}"
+            lean_decl = (
+                f"theorem {thm_local} :\n"
+                f"    isValidDefTree AusLaw.Index.Defs.defGraph = true ∧\n"
+                f"    isPhantomImportedDef AusLaw.Index.Defs.defGraph {src_k_expr} {tgt_k_expr} = true :=\n"
+                f"  ⟨AusLaw.Index.Defs.def_graph_valid, rfl⟩\n"
+            )
+        frec = FaultRecord(
+            fault_id=fid,
+            snapshot_date=snapshot_date,
+            basis="proved",
+            context=df.context,
+            family="logic",
+            kind=df.kind,
+            source_series_id=sid,
+            source_compilation_id=df.source_compilation_id,
+            source_act_title=df.source_act_title,
+            source_path=df.source_path,
+            source_citation=human_citation(df.source_act_title, df.source_path),
+            register_url=f"https://www.legislation.gov.au/{df.source_compilation_id}",
+            raw_reference_text=df.raw_text,
+            sentence_context=df.sentence_context,
+            target_series_id=tsid,
+            target_act_title=df.target_act_title,
+            target_path=None,
+            evidence=df.evidence,
+            lean_theorem=full_thm,
+        )
+        candidate_faults[fid] = (frec, lean_decl, {"AusLaw.Index.Defs"})
+
+    for ivf in logic_res.interval_findings:
+        sid = ivf.source_series_id
+        if sid not in act_to_idx:
+            continue
+        fid = make_fault_id(
+            "proved",
+            ivf.kind,
+            sid,
+            ivf.source_path,
+            sid,
+            ivf.source_path,
+            ivf.raw_text,
+        )
+        if fid in candidate_faults:
+            continue
+        short_hex = fid.rsplit("-", 1)[-1]
+        thm_local = f"fault_logic_{short_hex}"
+        full_thm = f"AusLaw.Proofs.{sid}.{thm_local}"
+        iv1_expr = _render_interval(ivf.lo1, ivf.hi1)
+        if ivf.kind == "unsatisfiable_numeric_interval":
+            lean_decl = (
+                f"theorem {thm_local} :\n"
+                f"    isUnsatisfiableInterval {iv1_expr} = true :=\n"
+                f"  rfl\n"
+            )
+        elif ivf.kind == "numeric_boundary_gap":
+            iv2_expr = _render_interval(ivf.lo2, ivf.hi2)
+            lean_decl = (
+                f"theorem {thm_local} :\n"
+                f"    isBoundaryGapWitness {iv1_expr} {iv2_expr} {ivf.witness} = true :=\n"
+                f"  rfl\n"
+            )
+        else:
+            iv2_expr = _render_interval(ivf.lo2, ivf.hi2)
+            lean_decl = (
+                f"theorem {thm_local} :\n"
+                f"    isBoundaryOverlapWitness {iv1_expr} {iv2_expr} {ivf.witness} = true :=\n"
+                f"  rfl\n"
+            )
+        frec = FaultRecord(
+            fault_id=fid,
+            snapshot_date=snapshot_date,
+            basis="proved",
+            context=ivf.context,
+            family="logic",
+            kind=ivf.kind,
+            source_series_id=sid,
+            source_compilation_id=ivf.source_compilation_id,
+            source_act_title=ivf.source_act_title,
+            source_path=ivf.source_path,
+            source_citation=human_citation(ivf.source_act_title, ivf.source_path),
+            register_url=f"https://www.legislation.gov.au/{ivf.source_compilation_id}",
+            raw_reference_text=ivf.raw_text,
+            sentence_context=ivf.sentence_context,
+            target_series_id=sid,
+            target_act_title=ivf.source_act_title,
+            target_path=ivf.source_path,
+            evidence=ivf.evidence,
+            lean_theorem=full_thm,
+        )
+        candidate_faults[fid] = (frec, lean_decl, set())
+
     referenced_act_sids: set[str] = set()
     for _, _, deps in candidate_faults.values():
         for dep in deps:
@@ -371,6 +524,36 @@ def generate_lean_corpus_and_candidates(
         "theorem register_acts_valid : isValidActTree registerActs = true :=\n"
         "  rfl\n\n"
         "end AusLaw.Index.Acts\n",
+        encoding="utf-8",
+    )
+
+    ordered_def_entries = sorted(
+        (
+            (act_to_idx[k[0]], term_to_idx[k[1]], v)
+            for k, v in logic_res.def_entries.items()
+            if k[0] in act_to_idx and (v is None or v[0] in act_to_idx)
+        ),
+        key=lambda item: (item[0], item[1]),
+    )
+    def_items: list[str] = []
+    for a_i, t_i, tgt_v in ordered_def_entries:
+        if tgt_v is None:
+            tgt_expr = "none"
+        else:
+            tgt_expr = f"(some {{ actIdx := {act_to_idx[tgt_v[0]]}, termIdx := {term_to_idx[tgt_v[1]]} }})"
+        def_items.append(
+            f"{{ key := {{ actIdx := {a_i}, termIdx := {t_i} }}, target := {tgt_expr} }}"
+        )
+    def_tree_code = _render_chunked_tree("DefTree", "defGraph", def_items, chunk_size=256)
+    (index_dir / "Defs.lean").write_text(
+        "import AusLaw.Kernel.Check\n\n"
+        "set_option maxHeartbeats 8000000\n\n"
+        "namespace AusLaw.Index.Defs\n\n"
+        "open AusLaw.Kernel\n\n"
+        f"{def_tree_code}\n"
+        "theorem def_graph_valid : isValidDefTree defGraph = true :=\n"
+        "  rfl\n\n"
+        "end AusLaw.Index.Defs\n",
         encoding="utf-8",
     )
 
@@ -425,7 +608,7 @@ def generate_lean_corpus_and_candidates(
             encoding="utf-8",
         )
 
-    gen_imports = ["AusLaw.Index.Acts"] + act_modules + proof_modules
+    gen_imports = ["AusLaw.Index.Acts", "AusLaw.Index.Defs"] + act_modules + proof_modules
     (root_dir / "AusLawGen.lean").write_text(
         "\n".join(f"import {m}" for m in gen_imports) + "\n",
         encoding="utf-8",

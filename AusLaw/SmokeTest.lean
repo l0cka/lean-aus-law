@@ -46,4 +46,40 @@ theorem sample_duplicate_sibling_detected :
     hasDuplicateSibling sampleProvs 30 = true :=
   rfl
 
+def sampleDefs : DefTree :=
+  .node
+    (.node .leaf { key := { actIdx := 1, termIdx := 1 }, target := some { actIdx := 2, termIdx := 1 } } .leaf)
+    { key := { actIdx := 1, termIdx := 2 }, target := some { actIdx := 3, termIdx := 9 } }
+    (.node .leaf { key := { actIdx := 2, termIdx := 1 }, target := some { actIdx := 1, termIdx := 1 } } .leaf)
+
+theorem sample_defs_valid : isValidDefTree sampleDefs = true :=
+  rfl
+
+theorem sample_circular_def_detected :
+    isCircularDefCycle sampleDefs [{ actIdx := 1, termIdx := 1 }, { actIdx := 2, termIdx := 1 }] = true :=
+  rfl
+
+theorem sample_phantom_import_detected :
+    isPhantomImportedDef sampleDefs { actIdx := 1, termIdx := 2 } { actIdx := 3, termIdx := 9 } = true :=
+  rfl
+
+theorem sample_unsat_interval_detected :
+    isUnsatisfiableInterval
+      { lo := some { value := 21, inclusive := true }, hi := some { value := 14, inclusive := true } } = true :=
+  rfl
+
+theorem sample_boundary_gap_detected :
+    isBoundaryGapWitness
+      { lo := none, hi := some { value := 10000, inclusive := false } }
+      { lo := some { value := 10000, inclusive := false }, hi := none }
+      10000 = true :=
+  rfl
+
+theorem sample_boundary_overlap_detected :
+    isBoundaryOverlapWitness
+      { lo := none, hi := some { value := 10000, inclusive := true } }
+      { lo := some { value := 10000, inclusive := true }, hi := none }
+      10000 = true :=
+  rfl
+
 end AusLaw.SmokeTest

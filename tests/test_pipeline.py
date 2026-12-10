@@ -596,6 +596,109 @@ class AusLawPipelineTests(unittest.TestCase):
             self.assertEqual(proved[0].kind, "repealed_target_act")
             self.assertEqual(proved[0].target_series_id, "C2004A05206")
 
+    def test_logic_contradiction_detectors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            act1_epub = _build_synthetic_epub(
+                root / "logic1.epub",
+                """
+                <p class="LongT">An Act testing logical contradictions</p>
+                <p class="ActHead5"><span class="CharSectno">4</span> Definitions</p>
+                <p class="Definition"><span class="CharBoldItalic">alpha</span> has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">phantom widget</span> has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">inline widget</span> has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">loop a</span> means loop b.</p>
+                <p class="Definition"><span class="CharBoldItalic">loop b</span> means loop a.</p>
+                <p class="ActHead5"><span class="CharSectno">10</span> Impossible window</p>
+                <p class="subsection">(1) Notice must be given at least 21 days and not more than 14 days before hearing.</p>
+                <p class="ActHead5"><span class="CharSectno">11</span> Boundary gap</p>
+                <p class="subsection">(1) The fee is:</p>
+                <p class="paragraph">(a) if the value is less than $10,000—$50;</p>
+                <p class="paragraph">(b) if the value is more than $10,000—$200.</p>
+                <p class="ActHead5"><span class="CharSectno">12</span> Boundary overlap</p>
+                <p class="subsection">(1) The levy is:</p>
+                <p class="paragraph">(a) if the amount is $5,000 or less—$10;</p>
+                <p class="paragraph">(b) if the amount is $5,000 or more—$90.</p>
+                <p class="ActHead5"><span class="CharSectno">13</span> Safe with fallback</p>
+                <p class="subsection">(1) The fee is:</p>
+                <p class="paragraph">(a) if the value is less than $10,000—$50;</p>
+                <p class="paragraph">(b) if the value is more than $10,000—$200;</p>
+                <p class="paragraph">(c) in any other case—$100.</p>
+                <p class="ActHead5"><span class="CharSectno">14</span> Safe conjunctive bounds</p>
+                <p class="subsection">(1) An applicant must be:</p>
+                <p class="paragraph">(a) at least 18 years; and</p>
+                <p class="paragraph">(b) at most 18 years.</p>
+                """,
+            )
+            act2_epub = _build_synthetic_epub(
+                root / "logic2.epub",
+                """
+                <p class="LongT">An Act partnering in definition cycles</p>
+                <p class="ActHead5"><span class="CharSectno">4</span> Definitions</p>
+                <p class="Definition"><span class="CharBoldItalic">alpha</span> has the same meaning as in the Alpha Act 2020.</p>
+                <p class="Definition"><span class="CharBoldItalic">gamma</span> means a solid device.</p>
+                <p class="Definition"><span class="CharBoldItalic">delta</span> means a liquid device.</p>
+                <p class="ActHead5"><span class="CharSectno">9</span> Meaning of inline widget</p>
+                <p class="subsection">(1) An inline widget means a widget defined outside a Definition block.</p>
+                """,
+            )
+            p1 = parse_compilation_archives("C2020A00101", "C2026C00101", "Alpha Act 2020", [act1_epub])
+            p2 = parse_compilation_archives("C2021A00102", "C2026C00102", "Beta Act 2021", [act2_epub])
+            series = [
+                compute_act_record_as_of(
+                    {
+                        "id": "C2020A00101",
+                        "name": "Alpha Act 2020",
+                        "makingDate": "2020-01-01T00:00:00",
+                        "collection": "Act",
+                        "seriesType": "Act",
+                        "isPrincipal": True,
+                        "status": "InForce",
+                    },
+                    "2026-12-09",
+                ),
+                compute_act_record_as_of(
+                    {
+                        "id": "C2021A00102",
+                        "name": "Beta Act 2021",
+                        "makingDate": "2021-01-01T00:00:00",
+                        "collection": "Act",
+                        "seriesType": "Act",
+                        "isPrincipal": True,
+                        "status": "InForce",
+                    },
+                    "2026-12-09",
+                ),
+            ]
+            clean_series = [s for s in series if s is not None]
+            tindex = TitleIndex(clean_series)
+            parsed_map = {"C2020A00101": p1, "C2021A00102": p2}
+            cits = extract_and_resolve_citations(parsed_map, tindex)
+            proved, _ = generate_lean_corpus_and_candidates(
+                root_dir=root,
+                snapshot_date="2026-12-09",
+                series_records=clean_series,
+                parsed_acts=parsed_map,
+                citations=cits,
+                title_index=tindex,
+            )
+            logic_faults = [f for f in proved if f.family == "logic"]
+            kinds = sorted(f.kind for f in logic_faults)
+            self.assertEqual(
+                kinds,
+                [
+                    "circular_definition",
+                    "circular_definition",
+                    "numeric_boundary_gap",
+                    "numeric_boundary_overlap",
+                    "phantom_imported_definition",
+                    "unsatisfiable_numeric_interval",
+                ],
+            )
+            self.assertTrue(all("inline widget" not in f.evidence for f in logic_faults))
+            self.assertTrue(all(f.source_path != "/s/13/ss/1/p/a" for f in logic_faults))
+            self.assertTrue(all(f.source_path != "/s/14/ss/1/p/a" for f in logic_faults))
+
     def test_human_citation_formatting(self) -> None:
         self.assertEqual(
             human_citation("Corporations Act 2001", "/s/601ED/ss/5/p/a"),

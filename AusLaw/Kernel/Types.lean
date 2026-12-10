@@ -19,6 +19,11 @@ inductive FaultKind where
   | danglingExternalRef
   | repealedTargetProvision
   | duplicateSiblingNumber
+  | circularDefinition
+  | phantomImportedDefinition
+  | unsatisfiableNumericInterval
+  | numericBoundaryGap
+  | numericBoundaryOverlap
   deriving Repr
 
 structure ActEntry where
@@ -48,6 +53,31 @@ structure CrossRef where
   sourcePathIdx : Nat
   targetActIdx : Nat
   targetPathIdx : Nat
+  deriving Repr
+
+structure DefKey where
+  actIdx : Nat
+  termIdx : Nat
+  deriving Repr
+
+structure DefEntry where
+  key : DefKey
+  target : Option DefKey
+  deriving Repr
+
+inductive DefTree where
+  | leaf
+  | node (left : DefTree) (entry : DefEntry) (right : DefTree)
+  deriving Repr
+
+structure Bound where
+  value : Nat
+  inclusive : Bool
+  deriving Repr
+
+structure Interval where
+  lo : Option Bound
+  hi : Option Bound
   deriving Repr
 
 structure VerifiedFault where
