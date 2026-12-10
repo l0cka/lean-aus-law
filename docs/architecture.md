@@ -81,7 +81,7 @@ It is not yet connected to `codegen.py`: no `results/proved.*` row depends on it
 - **Exclusion cycles**: two shapes of mutually dependent definitions, stated directly on the closure equations for a `means` clause with one `excludes` clause.
   - `excluded_subset_has_no_meaning`: if A is `base ∧ ¬B` and B is `A ∧ p` (B is defined as a kind of A, and A excludes B), then no meaning for A and B exists once some entity satisfies `base` and `p`. Example: "mercury ... does not include non-Minamata mercury" with "non-Minamata mercury means mercury to be used for ...".
   - `mutual_exclusion_has_two_meanings`: if A is `baseA ∧ ¬B` and B is `baseB ∧ ¬A`, then an entity satisfying both bases is within A under one meaning and outside it under another. Example: "expert means a person, other than a staff member, ..." with "staff member ... does not include an expert".
-  - Both are schema theorems. No per-instrument row uses them yet; the candidate instruments are in the survey bundle, not in `results/`.
+  - Both are schema theorems about a literal reading, and they are not a fault class. On legal review of the corpus instances, the use of A inside B's definition is normally read in A's ordinary or generic sense (the "unless the contrary intention appears" opener), which removes the cycle. No `results/` row uses them.
 
 Trade-offs:
 
