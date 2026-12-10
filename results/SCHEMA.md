@@ -8,7 +8,8 @@ All files in `results/` correspond to a single deterministic Federal Register of
 | :--- | :--- |
 | `results/proved.jsonl` & `results/proved.csv` | Structural and cross-reference faults formally proved by a compiled, zero-axiom Lean 4 theorem in `AusLaw.Proofs.*`. |
 | `results/mechanical.jsonl` & `results/mechanical.csv` | Deterministic AST, OPC Endnote 4, definition-scope, and title-history faults extracted from official compilation markup and Register metadata. |
-| `results/summary.json` | Snapshot corpus totals (Principal Acts indexed, in-force compilations parsed, provisions, citations checked) and defect breakdowns by `basis`, `family`, `kind`, and top Acts. |
+| `results/hazards.jsonl` & `results/hazards.csv` | Definition binding hazards: places where an inherited definition can change meaning inside a Part, Division or section. Each row is backed by a compiled, zero-axiom Lean 4 theorem in `AusLaw.Hazards.*`. Hazards are not faults and are not counted in any fault total. |
+| `results/summary.json` | Snapshot corpus totals (Principal Acts indexed, in-force compilations parsed, provisions, citations checked) and defect breakdowns by `basis`, `family`, `kind`, and top Acts, plus a `hazards` block (total, instruments affected, breakdowns by `context` and `changed_qualifier`, top Acts). |
 
 ## Record Columns (`proved.*` and `mechanical.*`)
 
@@ -56,3 +57,36 @@ All files in `results/` correspond to a single deterministic Federal Register of
 - `missing_dictionary_term` (`family = "definition"`): A signpost or `*asterisked*` defined-term usage in a Dictionary Act lacks a matching definition entry.
 - `duplicate_definition_in_scope` (`family = "definition"`): Duplicate defined term declared multiple times within the same Act-wide interpretation/Dictionary section.
 - `outdated_short_title_ref` (`family = "lifecycle"`): Active provision cites a renamed in-force Commonwealth Act by a former Short Title from `nameHistory`.
+
+## Hazard Columns (`hazards.*`)
+
+No row may be written unless its `lean_theorem` compiled in `AusLawGen` and passed the zero-axiom audit. The theorem proves that the extracted definition tables contain the hazard shape; it does not prove the tables match the text. Detection rules and measured precision are in `docs/architecture.md` section 6.
+
+| Column | Type | Description |
+| :--- | :--- | :--- |
+| `hazard_id` | `string` | Deterministic identifier (`auslaw-hazard-<12-hex-sha256>`). |
+| `snapshot_date` | `string` | ISO-8601 date of the Register snapshot. |
+| `kind` | `string` | `"definition_binding_hazard"`. |
+| `context` | `string` | `"operative"` or `"transitional"`, classified at the changed definition. |
+| `source_series_id` | `string` | Federal Register Title ID of the instrument. |
+| `source_compilation_id` | `string` | Compilation ID in force on `snapshot_date`. |
+| `source_act_title` | `string` | Official Short Title. |
+| `register_url` | `string` | Link to the pinned compilation. |
+| `scope_path` | `string` | The Part, Division or section in which the meaning can change (e.g. `"/pt/3"`, `"/s/45"`). |
+| `inherited_term` | `string` | The term defined higher up and used in `scope_path`. |
+| `inherited_scope_path` | `string` | Where `inherited_term` is defined (`"/"` is the whole instrument). |
+| `inherited_definition_path` | `string` | Canonical path of that definition. |
+| `inherited_definition_citation` | `string` | Human-readable citation of that definition. |
+| `inherited_definition_text` | `string` | Its text (up to 700 chars). |
+| `changed_term` | `string` | The term used by the inherited definition and defined again in `scope_path`. |
+| `changed_qualifier` | `string` | How `scope_path` defines it: `means`, `includes`, `excludes`, `deemsPos`, `deemsNeg`, `import`, `signpost` or `other`. |
+| `changed_definition_path` | `string` | Canonical path of the definition in `scope_path`. |
+| `changed_definition_citation` | `string` | Human-readable citation of that definition. |
+| `changed_definition_text` | `string` | Its text (up to 700 chars). |
+| `usage_path` | `string` | A provision in `scope_path` that uses `inherited_term`. |
+| `usage_citation` | `string` | Human-readable citation of that provision. |
+| `usage_text` | `string` | Lower-cased words around the first use. |
+| `evidence` | `string` | One-sentence statement of the hazard. |
+| `lean_theorem` | `string` | Fully qualified Lean 4 theorem name, axiom-audited. |
+
+The question each row poses: when `inherited_term` is applied in `scope_path`, does `changed_term` inside its definition take the meaning it has in `scope_path` (read-in) or the meaning it has at `inherited_scope_path` (lexical)?

@@ -5,25 +5,26 @@ import json
 from pathlib import Path
 from typing import Any
 
-from auslaw_pipeline.models import SCHEMA_COLUMNS, FaultRecord
+from auslaw_pipeline.models import HAZARD_COLUMNS, SCHEMA_COLUMNS, FaultRecord, HazardRecord
 
 
 def _write_dataset_pair(
     jsonl_path: Path,
     csv_path: Path,
     records: list[dict[str, Any]],
+    columns: tuple[str, ...] = SCHEMA_COLUMNS,
 ) -> None:
     jsonl_path.parent.mkdir(parents=True, exist_ok=True)
     with jsonl_path.open("w", encoding="utf-8") as jf:
         for row in records:
-            ordered = {col: row.get(col) for col in SCHEMA_COLUMNS}
+            ordered = {col: row.get(col) for col in columns}
             jf.write(json.dumps(ordered, ensure_ascii=False) + "\n")
 
     with csv_path.open("w", encoding="utf-8", newline="") as cf:
-        writer = csv.DictWriter(cf, fieldnames=list(SCHEMA_COLUMNS))
+        writer = csv.DictWriter(cf, fieldnames=list(columns))
         writer.writeheader()
         for row in records:
-            ordered = {col: ("" if row.get(col) is None else row.get(col)) for col in SCHEMA_COLUMNS}
+            ordered = {col: ("" if row.get(col) is None else row.get(col)) for col in columns}
             writer.writerow(ordered)
 
 
@@ -70,7 +71,23 @@ def validate_results_against_schema(
         seen_ids.add(fid)
         mech_count += 1
 
-    return {"proved": proved_count, "mechanical": mech_count}
+    hazard_count = 0
+    for line in (results_dir / "hazards.jsonl").read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if tuple(row.keys()) != HAZARD_COLUMNS:
+            raise ValueError(f"Schema column mismatch in hazards.jsonl: {list(row.keys())}")
+        thm = row.get("lean_theorem")
+        if not thm or thm not in verified_theorem_set:
+            raise ValueError(f"Unverified theorem in hazards.jsonl: {thm}")
+        hid = row["hazard_id"]
+        if hid in seen_ids:
+            raise ValueError(f"Duplicate hazard_id: {hid}")
+        seen_ids.add(hid)
+        hazard_count += 1
+
+    return {"proved": proved_count, "mechanical": mech_count, "hazards": hazard_count}
 
 
 def export_verified_results(
@@ -79,6 +96,7 @@ def export_verified_results(
     corpus_stats: dict[str, int],
     proved_candidates: list[FaultRecord],
     mechanical_faults: list[FaultRecord],
+    hazard_candidates: list[HazardRecord],
     verified_theorems_json: Path,
 ) -> dict[str, Any]:
     audit_payload = json.loads(verified_theorems_json.read_text(encoding="utf-8"))
@@ -98,6 +116,17 @@ def export_verified_results(
             f"{missing_proofs[:5]}"
         )
 
+    missing_hazard_proofs = [h.lean_theorem for h in hazard_candidates if h.lean_theorem not in verified_set]
+    if missing_hazard_proofs:
+        raise RuntimeError(
+            f"{len(missing_hazard_proofs)} candidate hazards were missing from zero-axiom audit: "
+            f"{missing_hazard_proofs[:5]}"
+        )
+    hazard_rows = [h.to_dict() for h in hazard_candidates]
+    hazard_rows.sort(
+        key=lambda r: (r["source_series_id"], r["scope_path"], r["inherited_term"], r["hazard_id"])
+    )
+
     proved_rows.sort(key=lambda r: (r["source_series_id"], r["source_path"], r["kind"], r["fault_id"]))
     mech_rows = [m.to_dict() for m in mechanical_faults]
     mech_rows.sort(key=lambda r: (r["source_series_id"], r["source_path"], r["kind"], r["fault_id"]))
@@ -112,6 +141,12 @@ def export_verified_results(
         results_dir / "mechanical.jsonl",
         results_dir / "mechanical.csv",
         mech_rows,
+    )
+    _write_dataset_pair(
+        results_dir / "hazards.jsonl",
+        results_dir / "hazards.csv",
+        hazard_rows,
+        HAZARD_COLUMNS,
     )
 
     counts_verified = validate_results_against_schema(results_dir, verified_set)
@@ -134,6 +169,7 @@ def export_verified_results(
     top_mech_acts = Counter(
         f"{r['source_act_title']} ({r['source_series_id']})" for r in mech_rows
     ).most_common(25)
+    hazard_acts = Counter(f"{r['source_act_title']} ({r['source_series_id']})" for r in hazard_rows)
 
     summary: dict[str, Any] = {
         "snapshot_date": snapshot_date,
@@ -142,6 +178,7 @@ def export_verified_results(
             "lean_audit_module": audit_payload.get("module"),
             "zero_axiom_theorems_total": audit_payload.get("count", 0),
             "proved_fault_theorems": counts_verified["proved"],
+            "hazard_theorems": counts_verified["hazards"],
             "axioms_permitted": [],
         },
         "totals": {
@@ -171,6 +208,17 @@ def export_verified_results(
         "top_acts_by_mechanical_faults": [
             {"act": act_label, "count": cnt} for act_label, cnt in top_mech_acts
         ],
+        "hazards": {
+            "total": counts_verified["hazards"],
+            "instruments_affected": len(hazard_acts),
+            "by_context": dict(sorted(Counter(r["context"] for r in hazard_rows).items())),
+            "by_changed_qualifier": dict(
+                sorted(Counter(r["changed_qualifier"] for r in hazard_rows).items())
+            ),
+            "top_acts": [
+                {"act": act_label, "count": cnt} for act_label, cnt in hazard_acts.most_common(25)
+            ],
+        },
     }
     (results_dir / "summary.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False) + "\n",

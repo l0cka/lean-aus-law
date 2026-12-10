@@ -334,6 +334,81 @@ class FaultRecord:
         return {col: getattr(self, col) for col in SCHEMA_COLUMNS}
 
 
+HAZARD_COLUMNS: tuple[str, ...] = (
+    "hazard_id",
+    "snapshot_date",
+    "kind",
+    "context",
+    "source_series_id",
+    "source_compilation_id",
+    "source_act_title",
+    "register_url",
+    "scope_path",
+    "inherited_term",
+    "inherited_scope_path",
+    "inherited_definition_path",
+    "inherited_definition_citation",
+    "inherited_definition_text",
+    "changed_term",
+    "changed_qualifier",
+    "changed_definition_path",
+    "changed_definition_citation",
+    "changed_definition_text",
+    "usage_path",
+    "usage_citation",
+    "usage_text",
+    "evidence",
+    "lean_theorem",
+)
+
+
+def make_hazard_id(
+    kind: str,
+    source_series_id: str,
+    scope: str,
+    inherited_scope: str,
+    inherited_key: str,
+    changed_key: str,
+) -> str:
+    digest = hashlib.sha256(
+        "|".join([kind, source_series_id, scope, inherited_scope, inherited_key, changed_key]).encode(
+            "utf-8"
+        )
+    ).hexdigest()[:12]
+    return f"auslaw-hazard-{digest}"
+
+
+@dataclass(frozen=True, slots=True)
+class HazardRecord:
+    hazard_id: str
+    snapshot_date: str
+    kind: str
+    context: str
+    source_series_id: str
+    source_compilation_id: str
+    source_act_title: str
+    register_url: str
+    scope_path: str
+    inherited_term: str
+    inherited_scope_path: str
+    inherited_definition_path: str
+    inherited_definition_citation: str
+    inherited_definition_text: str
+    changed_term: str
+    changed_qualifier: str
+    changed_definition_path: str
+    changed_definition_citation: str
+    changed_definition_text: str
+    usage_path: str
+    usage_citation: str
+    usage_text: str
+    evidence: str
+    lean_theorem: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {col: getattr(self, col) for col in HAZARD_COLUMNS}
+
+
 def human_citation(act_title: str, canonical_path: str) -> str:
     if canonical_path == "/" or not canonical_path:
         return f"{act_title} (Cth)"

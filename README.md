@@ -29,7 +29,7 @@
 | Extracted statutory definitions | **91,569** |
 | Resolved statutory citations checked | **390,096** |
 | Unmapped raw-EPUB headings filtered by falsification gate | **1,308** |
-| Compiled Lean 4 zero-axiom theorems (`rfl`, `axioms = []`) | **13,777** |
+| Compiled Lean 4 zero-axiom theorems (`rfl`, `axioms = []`) | **14,922** |
 
 ### Tier 1 — High-Precision Live Cross-Reference Faults (`1,286` Operative, ~94–97% Blind-Audit Verified)
 
@@ -86,6 +86,24 @@ Extracted directly from Federal Register metadata, OPC `nameHistory`, and OPC En
 | `dangling_internal_ref` | 1,756 | 3,540 | 1,040 | Contains genuine broken internal refs (~50% in Acts) mixed with non-OPC agency document headings and bibliographic citations |
 | `duplicate_sibling_number` | 185 | 1,856 | 37 | Predominantly structural formatting noise (method statements, technical standards, munitions lists, treaties) rather than drafting defects |
 
+### Interpretation Hazards — Definitions That Can Change Meaning Inside a Part (`893`, Not Faults)
+
+[`results/hazards.csv`](results/hazards.csv) lists places where a definition made for the whole instrument uses a term that a Part, Division or section defines again for itself, and the outer definition is used inside that Part. The reader must decide whether the inner term takes its local meaning (read-in) or the meaning it has where the outer definition is printed (lexical). `AusLaw/Theory/Binding.lean` proves that these are the only places where that choice can change a result.
+
+| Measure | Value |
+| :--- | ---: |
+| Hazards, each with a zero-axiom theorem in `AusLaw.Hazards.*` | **893** |
+| Instruments affected | **126** |
+| Operative / transitional | **872 / 21** |
+| Local definition replaces the term (`means`) / adds to it (`includes`) / narrows it (`excludes`) | **369 / 332 / 82** |
+| Real, of the 24 audited rows still in the list | **19 (about 80%)** |
+
+Most affected: *Corporations Act 2001* (107), *Civil Aviation Safety Regulations 1998* (62), *Income Tax Assessment Act 1936* (49), *Customs Act 1901* (45), *Family Law Act 1975* (38).
+
+Audited example: *Family Law Act 1975* s 4(1) defines `property settlement proceedings` by reference to the parties to a `marriage`; Part VIIIB says `marriage` includes a void marriage, and uses `property settlement proceedings` ([C2025C00341](https://www.legislation.gov.au/C2025C00341), `AusLaw.Hazards.C2004A00275.hazard_b706ac6a3be8`). Read-in carries the void-marriage extension into the Act-level definition; the lexical reading does not.
+
+A hazard is a question for the reader, not a drafting defect. In the 19 audited rows that are real, read-in was the right reading in 11, lexical in 2, and nothing turned on it in 6. The audit sample was drawn before the scope and usage rules were tightened and has not been redrawn.
+
 ---
 
 ## Most Affected In-Force Laws (Tier 1 High-Precision Live Faults)
@@ -141,12 +159,14 @@ flowchart LR
     C --> D["Recursive-Descent Citation Parser (390,096 Edges + Context Tag)"]
     D --> E["Raw-EPUB Falsification Gate (1,308 Parser Gaps Filtered)"]
     E --> F["Sharded Lean 4 BST Codegen (AusLaw/Acts/*.lean + Defs.lean)"]
-    F --> G["Lean 4 Kernel ('rfl', 0 Axioms) + auslaw-audit (13,777 Theorems)"]
+    F --> G["Lean 4 Kernel ('rfl', 0 Axioms) + auslaw-audit (14,922 Theorems)"]
     G --> H["results/proved.{jsonl,csv}"]
     C --> I["Mechanical & Endnote 4 Linter"]
     D --> I
     I --> J["results/mechanical.{jsonl,csv}"]
+    G --> L["results/hazards.{jsonl,csv}"]
     H --> K["results/summary.json"]
+    L --> K
     J --> K
 ```
 
@@ -174,6 +194,6 @@ lake exe auslaw-audit AusLaw /tmp/smoke_audit.json
 
 ## Documentation
 
-- [`docs/architecture.md`](docs/architecture.md) — Snapshot selection, OPC XHTML/DOCX AST mapping, zero-backtracking citation grammar, raw-EPUB falsification gate, and sharded Lean 4 BST kernel design.
-- [`results/SCHEMA.md`](results/SCHEMA.md) — Exact column contract and fault taxonomy for `results/proved.*`, `results/mechanical.*`, and `results/summary.json`.
+- [`docs/architecture.md`](docs/architecture.md) — Snapshot selection, OPC XHTML/DOCX AST mapping, zero-backtracking citation grammar, raw-EPUB falsification gate, sharded Lean 4 BST kernel design, the scoped definition theory, and definition binding hazards.
+- [`results/SCHEMA.md`](results/SCHEMA.md) — Exact column contract and fault taxonomy for `results/proved.*`, `results/mechanical.*`, `results/hazards.*`, and `results/summary.json`.
 - [`AGENTS.md`](AGENTS.md) — Repository invariants (zero comments in code, polite API throttling, host placement, zero-axiom export gate).

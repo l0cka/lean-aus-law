@@ -4,17 +4,25 @@ from pathlib import Path
 import shutil
 from typing import Any
 
+from auslaw_pipeline.binding_hazards import (
+    HAZARD_KIND,
+    analyze_binding_hazards,
+    scope_display_path,
+    scope_path_up,
+)
 from auslaw_pipeline.citations import TitleIndex, is_amending_like_title, normalize_act_title
 from auslaw_pipeline.logic import analyze_logical_contradictions
 from auslaw_pipeline.models import (
     ActRecord,
     ActStatus,
     FaultRecord,
+    HazardRecord,
     ParsedAct,
     ProvisionStatus,
     ResolvedCitation,
     human_citation,
     make_fault_id,
+    make_hazard_id,
 )
 
 LEAN_ACT_STATUS: dict[ActStatus, str] = {
@@ -102,6 +110,133 @@ def _render_interval(lo: tuple[int, bool] | None, hi: tuple[int, bool] | None) -
     return f"{{ lo := {_render_opt_bound(lo)}, hi := {_render_opt_bound(hi)} }}"
 
 
+def generate_hazard_modules(
+    root_dir: Path,
+    snapshot_date: str,
+    parsed_acts: dict[str, ParsedAct],
+) -> tuple[list[HazardRecord], list[str]]:
+    hazards_dir = root_dir / "AusLaw" / "Hazards"
+    if hazards_dir.exists():
+        shutil.rmtree(hazards_dir)
+    hazards_dir.mkdir(parents=True, exist_ok=True)
+
+    records: list[HazardRecord] = []
+    modules: list[str] = []
+    for act_hazards in analyze_binding_hazards(parsed_acts):
+        sid = act_hazards.series_id
+        act = parsed_acts[sid]
+        scope_idx = {s: idx for idx, s in enumerate(sorted(act_hazards.scope_parents), start=1)}
+        terms: set[str] = set()
+        for (_, key), (_, refs) in act_hazards.entries.items():
+            terms.add(key)
+            terms.update(refs)
+        term_idx = {t: idx for idx, t in enumerate(sorted(terms), start=1)}
+
+        scope_items = [
+            f"{{ scopeIdx := {scope_idx[s]}, depth := {len(scope_path_up(s)) - 1}, parent := "
+            + ("none" if parent is None else f"some {scope_idx[parent]}")
+            + " }"
+            for s, parent in sorted(act_hazards.scope_parents.items(), key=lambda kv: scope_idx[kv[0]])
+        ]
+        ordered_entries = sorted(
+            act_hazards.entries.items(),
+            key=lambda kv: (scope_idx[kv[0][0]], term_idx[kv[0][1]]),
+        )
+        def_items = [
+            f"{{ key := {{ scopeIdx := {scope_idx[scope]}, termIdx := {term_idx[key]} }}, "
+            f"replaces := {'true' if replaces else 'false'}, "
+            f"refs := [{', '.join(str(term_idx[z]) for z in refs)}] }}"
+            for (scope, key), (replaces, refs) in ordered_entries
+        ]
+        fuel = max(len(scope_path_up(s)) for s in act_hazards.scope_parents) + 1
+
+        mod_name = f"AusLaw.Hazards.{sid}"
+        reg_url = f"https://www.legislation.gov.au/{act.compilation_id}"
+        decls: list[str] = []
+        for finding in act_hazards.findings:
+            hid = make_hazard_id(
+                HAZARD_KIND,
+                sid,
+                finding.scope,
+                finding.inherited_scope,
+                finding.inherited_key,
+                finding.changed_key,
+            )
+            thm_local = f"hazard_{hid.rsplit('-', 1)[-1]}"
+            decls.append(
+                f"theorem {thm_local} :\n"
+                "    isValidScopeTree ScopeTable.scopes = true ∧\n"
+                "    isValidScopedDefTree DefTable.scopedDefs = true ∧\n"
+                f"    isBindingHazard ScopeTable.scopes DefTable.scopedDefs {fuel}\n"
+                f"      {{ definedAt := {scope_idx[finding.inherited_scope]}, "
+                f"redefinedAt := {scope_idx[finding.scope]}, "
+                f"term := {term_idx[finding.inherited_key]}, "
+                f"usedTerm := {term_idx[finding.changed_key]} }} = true :=\n"
+                "  ⟨scopes_valid, scoped_defs_valid, rfl⟩\n"
+            )
+            scope_path = scope_display_path(finding.scope)
+            inherited_scope_path = scope_display_path(finding.inherited_scope)
+            records.append(
+                HazardRecord(
+                    hazard_id=hid,
+                    snapshot_date=snapshot_date,
+                    kind=HAZARD_KIND,
+                    context=finding.context,
+                    source_series_id=sid,
+                    source_compilation_id=act.compilation_id,
+                    source_act_title=act.act_title,
+                    register_url=reg_url,
+                    scope_path=scope_path,
+                    inherited_term=finding.inherited_term,
+                    inherited_scope_path=inherited_scope_path,
+                    inherited_definition_path=finding.inherited_path,
+                    inherited_definition_citation=human_citation(act.act_title, finding.inherited_path),
+                    inherited_definition_text=finding.inherited_text,
+                    changed_term=finding.changed_term,
+                    changed_qualifier=finding.changed_qualifier,
+                    changed_definition_path=finding.changed_path,
+                    changed_definition_citation=human_citation(act.act_title, finding.changed_path),
+                    changed_definition_text=finding.changed_text,
+                    usage_path=finding.usage_path,
+                    usage_citation=human_citation(act.act_title, finding.usage_path),
+                    usage_text=finding.usage_text,
+                    evidence=(
+                        f"'{finding.inherited_term}' is defined at {inherited_scope_path} using "
+                        f"'{finding.changed_term}'; {scope_path} has its own definition of "
+                        f"'{finding.changed_term}' ({finding.changed_qualifier}) and uses "
+                        f"'{finding.inherited_term}'"
+                    ),
+                    lean_theorem=f"{mod_name}.{thm_local}",
+                )
+            )
+
+        scope_tree_code = _render_chunked_tree("ScopeTree", "scopes", scope_items)
+        def_tree_code = _render_chunked_tree("ScopedDefTree", "scopedDefs", def_items)
+        (hazards_dir / f"{sid}.lean").write_text(
+            "import AusLaw.Kernel.Scoped\n\n"
+            "set_option maxHeartbeats 8000000\n\n"
+            f"namespace {mod_name}\n\n"
+            "open AusLaw.Kernel\n\n"
+            "namespace ScopeTable\n\n"
+            f"{scope_tree_code}\n"
+            "end ScopeTable\n\n"
+            "namespace DefTable\n\n"
+            f"{def_tree_code}\n"
+            "end DefTable\n\n"
+            "theorem scopes_valid : isValidScopeTree ScopeTable.scopes = true :=\n"
+            "  rfl\n\n"
+            "theorem scoped_defs_valid : isValidScopedDefTree DefTable.scopedDefs = true :=\n"
+            "  rfl\n\n"
+            + "\n".join(decls)
+            + f"\nend {mod_name}\n",
+            encoding="utf-8",
+        )
+        modules.append(mod_name)
+
+    records.sort(key=lambda r: r.hazard_id)
+    return records, modules
+
+
 def generate_lean_corpus_and_candidates(
     root_dir: Path,
     snapshot_date: str,
@@ -110,6 +245,7 @@ def generate_lean_corpus_and_candidates(
     citations: list[ResolvedCitation],
     title_index: TitleIndex,
     only_referenced_acts: bool = False,
+    extra_modules: tuple[str, ...] = (),
 ) -> tuple[list[FaultRecord], Path]:
     index_dir = root_dir / "AusLaw" / "Index"
     acts_dir = root_dir / "AusLaw" / "Acts"
@@ -608,7 +744,9 @@ def generate_lean_corpus_and_candidates(
             encoding="utf-8",
         )
 
-    gen_imports = ["AusLaw.Index.Acts", "AusLaw.Index.Defs"] + act_modules + proof_modules
+    gen_imports = (
+        ["AusLaw.Index.Acts", "AusLaw.Index.Defs"] + act_modules + proof_modules + list(extra_modules)
+    )
     (root_dir / "AusLawGen.lean").write_text(
         "\n".join(f"import {m}" for m in gen_imports) + "\n",
         encoding="utf-8",
