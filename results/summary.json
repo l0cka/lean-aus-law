@@ -1,187 +1,192 @@
 {
   "snapshot_date": "2026-12-09",
   "corpus": {
-    "indexed_series_total": 9919,
-    "in_force_compilations_parsed": 1267,
-    "active_provisions": 1003088,
-    "endnote4_repealed_tombstones": 17701,
-    "definitions_extracted": 52091,
-    "resolved_citations_checked": 306116,
-    "parser_coverage_gaps_filtered": 62
+    "indexed_series_total": 82355,
+    "in_force_compilations_parsed": 24840,
+    "active_provisions": 1548535,
+    "endnote4_repealed_tombstones": 20109,
+    "definitions_extracted": 91569,
+    "resolved_citations_checked": 390096,
+    "parser_coverage_gaps_filtered": 1308
   },
   "verification": {
     "lean_audit_module": "AusLawGen",
-    "zero_axiom_theorems_total": 8966,
-    "proved_fault_theorems": 7698,
+    "zero_axiom_theorems_total": 13755,
+    "proved_fault_theorems": 12633,
     "axioms_permitted": []
   },
   "totals": {
-    "all_faults": 8207,
-    "proved": 7698,
-    "proved_operative": 4386,
-    "proved_transitional": 3312,
-    "mechanical": 509
+    "all_faults": 13637,
+    "proved": 12633,
+    "proved_operative": 8623,
+    "proved_transitional": 4010,
+    "mechanical": 1004
   },
   "by_context": {
     "proved": {
-      "operative": 4386,
-      "transitional": 3312
+      "operative": 8623,
+      "transitional": 4010
     },
     "mechanical": {
-      "operative": 205,
-      "transitional": 304
+      "operative": 635,
+      "transitional": 369
     }
   },
   "by_family": {
     "proved": {
-      "cross_reference": 7400,
-      "structure": 298
+      "cross_reference": 10555,
+      "structure": 2078
     },
     "mechanical": {
-      "definition": 77,
-      "editorial": 29,
-      "lifecycle": 403
+      "definition": 115,
+      "editorial": 100,
+      "lifecycle": 789
     }
   },
   "by_kind": {
     "proved": {
-      "dangling_external_ref": 615,
-      "dangling_internal_ref": 4221,
-      "duplicate_sibling_number": 298,
-      "repealed_internal_ref": 530,
-      "repealed_target_act": 1513,
-      "repealed_target_provision": 521
+      "dangling_external_ref": 853,
+      "dangling_internal_ref": 6336,
+      "duplicate_sibling_number": 2078,
+      "repealed_internal_ref": 505,
+      "repealed_target_act": 2197,
+      "repealed_target_provision": 664
     },
     "proved_operative": {
-      "dangling_external_ref": 178,
-      "dangling_internal_ref": 3335,
-      "duplicate_sibling_number": 279,
-      "repealed_internal_ref": 195,
-      "repealed_target_act": 303,
-      "repealed_target_provision": 96
+      "dangling_external_ref": 332,
+      "dangling_internal_ref": 5296,
+      "duplicate_sibling_number": 2041,
+      "repealed_internal_ref": 161,
+      "repealed_target_act": 618,
+      "repealed_target_provision": 175
     },
     "proved_transitional": {
-      "dangling_external_ref": 437,
-      "dangling_internal_ref": 886,
-      "duplicate_sibling_number": 19,
-      "repealed_internal_ref": 335,
-      "repealed_target_act": 1210,
-      "repealed_target_provision": 425
+      "dangling_external_ref": 521,
+      "dangling_internal_ref": 1040,
+      "duplicate_sibling_number": 37,
+      "repealed_internal_ref": 344,
+      "repealed_target_act": 1579,
+      "repealed_target_provision": 489
     },
     "mechanical": {
-      "duplicate_definition_in_scope": 77,
-      "opc_misdescribed_amendment": 13,
-      "opc_misdescribed_amendment_unincorporated": 16,
-      "outdated_short_title_ref": 376,
-      "unincorporated_commenced_amendments": 27
+      "duplicate_definition_in_scope": 114,
+      "missing_dictionary_term": 1,
+      "opc_misdescribed_amendment": 35,
+      "opc_misdescribed_amendment_unincorporated": 65,
+      "outdated_short_title_ref": 654,
+      "unincorporated_commenced_amendments": 135
     }
   },
   "top_acts_by_operative_proved_faults": [
     {
-      "act": "Offshore Petroleum and Greenhouse Gas Storage Act 2006 (C2006A00014)",
-      "count": 339
+      "act": "National Environment Protection (Assessment of Site Contamination) Measure 1999 (F2008B00713)",
+      "count": 264
     },
     {
-      "act": "Income Tax Assessment Act 1997 (C2004A05138)",
-      "count": 288
+      "act": "Radiocommunications (Spectrum Licence Allocation — 3.6 GHz Band) Determination 2018 (F2018L01065)",
+      "count": 207
+    },
+    {
+      "act": "Radiocommunications (Spectrum Licence Allocation — 26 GHz Band) Determination 2020 (F2020L01453)",
+      "count": 183
+    },
+    {
+      "act": "Defense Trade Cooperation Munitions List 2017 (F2017L00081)",
+      "count": 175
     },
     {
       "act": "A New Tax System (Family Assistance and Related Measures) Act 2000 (C2004A00637)",
-      "count": 148
-    },
-    {
-      "act": "A New Tax System (Family Assistance) Act 1999 (C2004A00490)",
-      "count": 145
+      "count": 146
     },
     {
       "act": "Commonwealth Functions (Statutes Review) Act 1981 (C2004A02451)",
-      "count": 143
+      "count": 141
     },
     {
-      "act": "Corporations Act 2001 (C2004A00818)",
-      "count": 136
+      "act": "Income Tax Assessment Act 1997 (C2004A05138)",
+      "count": 133
     },
     {
       "act": "Social Security Act 1991 (C2004A04121)",
-      "count": 116
-    },
-    {
-      "act": "Higher Education Support Act 2003 (C2004A01234)",
-      "count": 104
-    },
-    {
-      "act": "Telecommunications (Interception and Access) Act 1979 (C2004A02124)",
-      "count": 101
+      "count": 98
     },
     {
       "act": "Home and Community Care Act 1985 (C2004A03223)",
       "count": 95
     },
     {
-      "act": "Competition and Consumer Act 2010 (C2004A00109)",
-      "count": 94
-    },
-    {
-      "act": "Veterans' Entitlements Act 1986 (C2004A03268)",
+      "act": "Corporations Regulations 2001 (F2001B00274)",
       "count": 89
     },
     {
-      "act": "Broadcasting Services Act 1992 (C2004A04401)",
-      "count": 76
+      "act": "Corporations Act 2001 (C2004A00818)",
+      "count": 85
     },
     {
-      "act": "Income Tax Assessment Act 1936 (C1936A00027)",
-      "count": 75
+      "act": "Offshore Petroleum and Greenhouse Gas Storage Act 2006 (C2006A00014)",
+      "count": 83
     },
     {
-      "act": "Taxation Administration Act 1953 (C1953A00001)",
-      "count": 75
+      "act": "Competition and Consumer (Industry Codes—Oil) Regulations 2017 (F2017L00223)",
+      "count": 81
+    },
+    {
+      "act": "Basin Plan 2012 (F2012L02240)",
+      "count": 80
+    },
+    {
+      "act": "Migration Regulations 1994 (F1996B03551)",
+      "count": 77
+    },
+    {
+      "act": "Digital ID (AGDIS) Data Standards 2024 (F2024L01443)",
+      "count": 77
+    },
+    {
+      "act": "Telecommunications (Customer Service Guarantee) Standard 2023 (F2023L01140)",
+      "count": 71
+    },
+    {
+      "act": "Australian Capital Territory National Land (Road Transport) Rules 2025 (F2025L00225)",
+      "count": 70
     },
     {
       "act": "Combatting Antisemitism, Hate and Extremism (Criminal and Migration Laws) Act 2026 (C2026A00002)",
       "count": 65
     },
     {
-      "act": "Aged Care (Living Longer Living Better) Act 2013 (C2013A00076)",
-      "count": 60
+      "act": "Veterans' Entitlements Act 1986 (C2004A03268)",
+      "count": 64
     },
     {
-      "act": "Environment Protection and Biodiversity Conservation Act 1999 (C2004A00485)",
-      "count": 58
+      "act": "Commercial Broadcasting Licence Allocation Determination 2018 (F2018L00366)",
+      "count": 61
+    },
+    {
+      "act": "Telecommunications (Interception and Access) (Requirements for Authorisations, Notifications and Revocations) Determination 2023 (F2023L00553)",
+      "count": 61
+    },
+    {
+      "act": "Aged Care (Living Longer Living Better) Act 2013 (C2013A00076)",
+      "count": 55
+    },
+    {
+      "act": "Taxation Administration Act 1953 (C1953A00001)",
+      "count": 50
     },
     {
       "act": "Families, Community Services and Indigenous Affairs and Other Legislation (2006 Budget and Other Measures) Act 2006 (C2006A00082)",
-      "count": 58
-    },
-    {
-      "act": "Fair Work Act 2009 (C2009A00028)",
-      "count": 54
-    },
-    {
-      "act": "Superannuation Industry (Supervision) Act 1993 (C2004A04633)",
-      "count": 45
-    },
-    {
-      "act": "Telecommunications Act 1997 (C2004A05145)",
-      "count": 45
-    },
-    {
-      "act": "Governance Review Implementation (Treasury Portfolio Agencies) Act 2007 (C2007A00074)",
-      "count": 38
-    },
-    {
-      "act": "Law Enforcement (AFP Professional Standards and Related Measures) Act 2006 (C2006A00084)",
-      "count": 37
-    },
-    {
-      "act": "Farm Household Support Act 2014 (C2014A00012)",
-      "count": 36
+      "count": 50
     }
   ],
   "top_acts_by_mechanical_faults": [
     {
       "act": "Financial Framework Legislation Amendment Act (No. 2) 2012 (C2012A00082)",
       "count": 49
+    },
+    {
+      "act": "Migration (Nil VAC Arrangements and Other Matters) Instrument 2026 (F2026L00877)",
+      "count": 30
     },
     {
       "act": "Grape and Wine Legislation Amendment (Australian Grape and Wine Authority) Act 2013 (C2013A00136)",
@@ -196,11 +201,23 @@
       "count": 17
     },
     {
+      "act": "Charter of the United Nations (Sanctions — Democratic People’s Republic of Korea) Regulations 2008 (F2008L00925)",
+      "count": 17
+    },
+    {
+      "act": "Defence Determination 2016/19, Conditions of service (F2016L00643)",
+      "count": 15
+    },
+    {
       "act": "Telecommunications (Transitional Provisions and Consequential Amendments) Act 1997 (C2004A05157)",
       "count": 14
     },
     {
       "act": "Governance Review Implementation (Treasury Portfolio Agencies) Act 2007 (C2007A00074)",
+      "count": 14
+    },
+    {
+      "act": "National Consumer Credit Protection Regulations 2010 (F2010L00631)",
       "count": 14
     },
     {
@@ -212,12 +229,16 @@
       "count": 12
     },
     {
-      "act": "Remuneration and Other Legislation Amendment Act 2011 (C2011A00075)",
-      "count": 11
+      "act": "Social Security Act 1991 (C2004A04121)",
+      "count": 12
     },
     {
-      "act": "Social Security Act 1991 (C2004A04121)",
-      "count": 10
+      "act": "Telecommunications Act 1997 (C2004A05145)",
+      "count": 12
+    },
+    {
+      "act": "Remuneration and Other Legislation Amendment Act 2011 (C2011A00075)",
+      "count": 11
     },
     {
       "act": "Corporations Act 2001 (C2004A00818)",
@@ -236,7 +257,19 @@
       "count": 9
     },
     {
-      "act": "Water Act 2007 (C2007A00137)",
+      "act": "Licence Area Plan - Cairns (Radio) - October 1997 (F2005B00745)",
+      "count": 9
+    },
+    {
+      "act": "Migration (Arrangements for Child Visa Applications) Instrument 2026 (F2026L01149)",
+      "count": 9
+    },
+    {
+      "act": "Civil Aviation Safety Regulations 1998 (F1998B00220)",
+      "count": 8
+    },
+    {
+      "act": "Legislation (Exemptions and Other Matters) Regulation 2015 (F2015L01475)",
       "count": 8
     },
     {
@@ -244,40 +277,8 @@
       "count": 7
     },
     {
-      "act": "Environmental Reform (Consequential Provisions) Act 1999 (C2004A00486)",
-      "count": 6
-    },
-    {
-      "act": "Australian Trade Commission (Transitional Provisions and Consequential Amendments) Act 1985 (C2004A03226)",
-      "count": 6
-    },
-    {
-      "act": "Offshore Petroleum and Greenhouse Gas Storage Act 2006 (C2006A00014)",
-      "count": 6
-    },
-    {
-      "act": "Insolvency Law Reform Act 2016 (C2016A00011)",
-      "count": 6
-    },
-    {
-      "act": "Safety, Rehabilitation and Compensation (Defence-related Claims) Act 1988 (C1988A00156)",
-      "count": 5
-    },
-    {
-      "act": "Fair Work (Transitional Provisions and Consequential Amendments) Act 2009 (C2009A00055)",
-      "count": 5
-    },
-    {
-      "act": "National Health Reform Act 2011 (C2011A00009)",
-      "count": 5
-    },
-    {
-      "act": "National Health Reform Amendment (Independent Hospital Pricing Authority) Act 2011 (C2011A00139)",
-      "count": 5
-    },
-    {
-      "act": "Defence Act 1903 (C1903A00020)",
-      "count": 4
+      "act": "Migration Regulations 1994 (F1996B03551)",
+      "count": 7
     }
   ]
 }

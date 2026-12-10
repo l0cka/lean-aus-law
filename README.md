@@ -2,84 +2,113 @@
 
 **Formal verification and structural auditing for Australian Commonwealth legislation in Lean 4**, inspired by [`lexifina/lean-us-law`](https://github.com/lexifina/lean-us-law).
 
-[![Lean 4](https://img.shields.io/badge/Lean_4-v4.16.0-0B1B2B?style=flat-square)](lean-toolchain)
-[![Zero Axioms](https://img.shields.io/badge/Axioms-%5B%5D_(rfl_only)-1F7A70?style=flat-square)](AusLaw/AxiomAudit.lean)
-[![Snapshot](https://img.shields.io/badge/Federal_Register_Snapshot-2026--12--09-D4A24C?style=flat-square)](results/summary.json)
-[![Principal Acts](https://img.shields.io/badge/Principal_Acts-1%2C267%2F1%2C267_(100%25)-0B1B2B?style=flat-square)](results/summary.json)
-[![Provisions](https://img.shields.io/badge/Active_Provisions-1%2C003%2C088-1F7A70?style=flat-square)](results/summary.json)
+[![Lean 4](https://img.shields.io/badge/Lean_4-v4.16.0-0F223D?style=flat-square)](lean-toolchain)
+[![Zero Axioms](https://img.shields.io/badge/Axioms-%5B%5D_(rfl_only)-1F6F78?style=flat-square)](AusLaw/AxiomAudit.lean)
+[![Snapshot](https://img.shields.io/badge/Federal_Register_Snapshot-2026--12--09-D49A3A?style=flat-square)](results/summary.json)
+[![In-Force Laws](https://img.shields.io/badge/In--Force_Laws-24%2C840_(99.94%25)-0F223D?style=flat-square)](results/summary.json)
+[![Provisions](https://img.shields.io/badge/Active_Provisions-1%2C548%2C535-1F6F78?style=flat-square)](results/summary.json)
 
 <p align="center">
-  <img src="docs/lean-aus-law-infographic-charts.png" alt="Formally Verifying Australian Commonwealth Law in Lean 4 — 2026-12-09 Snapshot Results" width="760" />
+  <img src="docs/lean-aus-law-infographic-charts.png" alt="Formally Verifying Australian Federal Law in Lean 4 — 2026-12-09 Full-Register Snapshot" width="760" />
 </p>
 
-`lean-aus-law` ingests official compilations of **all 1,267 in-force Australian Commonwealth Principal Acts** (plus the *Commonwealth of Australia Constitution Act* and a 9,919-series Federal Register historical tombstone index) pinned as at **`2026-12-09`**, parses Office of Parliamentary Counsel (OPC) EPUB/XHTML and WordprocessingML renditions into typed provision trees, resolves citations with a zero-backtracking recursive-descent parser, compiles sharded binary search trees into **Lean 4**, audits every generated theorem for an empty axiom footprint (`axioms = []`), and publishes machine-readable findings in [`results/`](results/SCHEMA.md).
+`lean-aus-law` ingests official compilations of **all 24,840 in-force Australian Commonwealth Principal Acts, Regulations, and Legislative Instruments** (`1,267` Principal Acts + *Commonwealth of Australia Constitution Act* + `23,573` Legislative Instruments, indexed against **`82,355`** Federal Register Principal series) pinned as at **`2026-12-09`**. It parses Office of Parliamentary Counsel (OPC) EPUB/XHTML and WordprocessingML renditions into typed provision trees, resolves cross-references with a zero-backtracking recursive-descent parser, compiles sharded binary search trees into **Lean 4**, audits every generated theorem for an empty axiom footprint (`axioms = []`), and publishes machine-readable results in [`results/`](results/SCHEMA.md).
 
 ---
 
-## `2026-12-09` Snapshot Results
+## `2026-12-09` Full-Register Results
 
 ### Corpus Coverage & Kernel Verification ([`results/summary.json`](results/summary.json))
 
 | Metric | Value |
 | :--- | ---: |
-| Federal Register Principal series tombstones (`<= 2026-12-09`) | **9,919** |
-| In-force Principal Commonwealth Acts + Constitution parsed | **1,267 / 1,267 (100%)** |
-| Active statutory provision nodes | **1,003,088** |
-| Endnote 4 repealed provision tombstones | **17,701** |
-| Extracted statutory definitions | **52,091** |
-| Resolved statutory citations checked | **306,116** |
-| Unmapped raw-EPUB headings filtered by falsification gate | **62** |
-| Compiled Lean 4 zero-axiom theorems (`rfl`, `axioms = []`) | **8,966** |
+| Federal Register Principal series indexed (`<= 2026-12-09`) | **82,355** |
+| In-force compilations parsed (Acts + Constitution + Legislative Instruments) | **24,840 / 24,856 (99.94%)** |
+| Active statutory provision nodes | **1,548,535** |
+| Endnote 4 repealed provision tombstones | **20,109** |
+| Extracted statutory definitions | **91,569** |
+| Resolved statutory citations checked | **390,096** |
+| Unmapped raw-EPUB headings filtered by falsification gate | **1,308** |
+| Compiled Lean 4 zero-axiom theorems (`rfl`, `axioms = []`) | **13,755** |
 
-### Lean 4 Kernel-Proved Findings: Operative vs Transitional ([`results/proved.csv`](results/proved.csv))
+### Tier 1 — High-Precision Live Cross-Reference Faults (`1,286` Operative, ~94–97% Blind-Audit Verified)
 
-A core empirical finding of this project is that **63%–82% of raw cross-Act repealed/dangling flags sit inside intentional transitional, saving, or commencement provisions** (preserving historical rights under prior Acts). Separating `context = "operative"` from `context = "transitional"` prevents inflated "bug counts" and surfaces genuine live-law maintenance debt:
+Across a 48-row independent stratified random spot check (seed `99`), the four repealed-target and external cross-reference categories achieved **~94–97% verified true-positive precision** (`8/8` on `repealed_target_act`, `8/8` on `repealed_target_provision`, `7–8/8` on `dangling_external_ref`, `4/4` on Principal-Act `repealed_internal_ref`):
 
-| Fault Kind | Operative (Live Law) | Transitional / Historical | Total Proved | Share Transitional |
+| Fault Kind | Principal Acts | Legislative Instruments | Total Operative | Transitional / Historical (Separated) |
 | :--- | ---: | ---: | ---: | ---: |
-| `repealed_target_act` | **303** | 1,210 | 1,513 | 80% |
-| `dangling_external_ref` | **178** | 437 | 615 | 71% |
-| `repealed_internal_ref` | **195** | 335 | 530 | 63% |
-| `repealed_target_provision` | **96** | 425 | 521 | 82% |
-| `duplicate_sibling_number` | **279** | 19 | 298 | 6% |
-| `dangling_internal_ref` | **3,335** | 886 | 4,221 | 21% |
-| **Total (`proved`)** | **4,386** | **3,312** | **7,698** | **43%** |
+| `repealed_target_act` | 288 | 330 | **618** | 1,579 |
+| `dangling_external_ref` | 130 | 202 | **332** | 521 |
+| `repealed_target_provision` | 97 | 78 | **175** | 489 |
+| `repealed_internal_ref` | 156 | 5 | **161** | 344 |
+| **Tier 1 Subtotal (`proved`, operative)** | **671** | **615** | **1,286** | **2,933** |
 
-### Official & Mechanical Findings ([`results/mechanical.csv`](results/mechanical.csv))
+### Tier 2 — Official OPC & Federal Register Mechanical Findings (`1,004` Total)
 
-| Fault Kind | Family | Count | What It Measures |
-| :--- | :--- | ---: | :--- |
-| `outdated_short_title_ref` | `lifecycle` | **376** | Active provisions citing renamed in-force Acts by former `nameHistory` titles |
-| `duplicate_definition_in_scope` | `definition` | **77** | Identical term defined multiple times with distinct text inside one section |
-| `unincorporated_commenced_amendments` | `lifecycle` | **27** | In-force Principal Acts with commenced amendments not yet compiled on `2026-12-09` (incl. *Corporations Act 2001*, *Criminal Code Act 1995*) |
-| `opc_misdescribed_amendment_unincorporated` | `editorial` | **16** | Endnote 4 `(md not incorp)` — enacted Parliamentary amendments OPC could not legally incorporate |
-| `opc_misdescribed_amendment` | `editorial` | **13** | Endnote 4 `(md)` — misdescribed amendments patched editorially by First Parliamentary Counsel |
-| **Total (`mechanical`)** | | **509** | |
+Extracted directly from Federal Register metadata, OPC `nameHistory`, and OPC Endnote 4 amendment tables ([`results/mechanical.csv`](results/mechanical.csv)):
+
+| Fault Kind | Principal Acts | Legislative Instruments | Total | What It Measures |
+| :--- | ---: | ---: | ---: | :--- |
+| `outdated_short_title_ref` | 398 | 256 | **654** | Active provisions citing renamed in-force laws by superseded `nameHistory` titles |
+| `unincorporated_commenced_amendments` | 28 | 107 | **135** | In-force laws with commenced amendments not yet compiled on `2026-12-09` |
+| `duplicate_definition_in_scope` | 74 | 40 | **114** | Identical term defined multiple times with distinct text inside one section |
+| `opc_misdescribed_amendment_unincorporated` | 16 | 49 | **65** | Endnote 4 `(md not incorp)` — enacted amendments OPC could not legally incorporate |
+| `opc_misdescribed_amendment` | 13 | 22 | **35** | Endnote 4 `(md)` — misdescribed amendments patched editorially by First Parliamentary Counsel |
+| `missing_dictionary_term` | 0 | 1 | **1** | Asterisked defined term absent from a Dictionary Act/instrument |
+| **Tier 2 Subtotal (`mechanical`)** | **529** | **475** | **1,004** | |
+
+### Tier 3 — Additional Internal & Structural Proofs (With Precision Caveats)
+
+[`results/proved.csv`](results/proved.csv) also ships two broader categories proved against the extracted AST (`12,633` total proved rows across all tiers). Blind random sampling shows these still carry non-trivial parser noise from heterogeneous legacy agency Word documents, technical standards, method statements, and munitions lists, so they are reported separately from Tier 1:
+
+| Fault Kind | Principal Acts (Op.) | Legislative Instruments (Op.) | Transitional | Caveat from Blind Spot Check |
+| :--- | ---: | ---: | ---: | :--- |
+| `dangling_internal_ref` | 1,756 | 3,540 | 1,040 | Contains genuine broken internal refs (~50% in Acts) mixed with non-OPC agency document headings and bibliographic citations |
+| `duplicate_sibling_number` | 185 | 1,856 | 37 | Predominantly structural formatting noise (method statements, technical standards, munitions lists, treaties) rather than drafting defects |
+
+---
+
+## Most Affected In-Force Laws (Tier 1 High-Precision Live Faults)
+
+| Rank | In-Force Act or Legislative Instrument | Series ID | Tier 1 Operative Faults |
+|---:|:---|:---|---:|
+| 1 | *Acts Interpretation (Substituted References — Section 19B) Order 1997* | `F2007B00254` | **43** |
+| 2 | *Corporations Regulations 2001* | `F2001B00274` | **40** |
+| 3 | *Offshore Petroleum and Greenhouse Gas Storage Act 2006* | `C2006A00014` | **38** |
+| 4 | *A New Tax System (Family Assistance and Related Measures) Act 2000* | `C2004A00637` | **33** |
+| 5 | *Civil Aviation Safety Regulations 1998* | `F1998B00220` | **30** |
+| 6 | *Commonwealth Functions (Statutes Review) Act 1981* | `C2004A02451` | **24** |
+| 7 | *A New Tax System (Family Assistance) Act 1999* | `C2004A00490` | **23** |
+| 8 | *Social Security Act 1991* | `C2004A04121` | **23** |
+| 9 | *Veterans' Entitlements Act 1986* | `C2004A03268` | **21** |
+| 10 | *Income Tax Assessment Act 1997* | `C2004A05138` | **18** |
 
 ---
 
 ## Prose-Verified Examples (Clickable Federal Register Links)
 
-### Live Operative Cross-Reference Defects (Proved in Lean 4)
+### Tier 1 Live Cross-Reference Defects (Proved in Lean 4)
 
 | Source Provision | Live Statutory Citation | Verified Defect | Lean 4 Theorem (`axioms = []`) | Compilation |
 | :--- | :--- | :--- | :--- | :--- |
-| *Aged Care (Accommodation Payment Security) Act 2006* s 6(1) | `Schedule 1 to the Aged Care Act 1997` | *Aged Care Act 1997* repealed by *Aged Care (Consequential and Transitional Provisions) Act 2024* | `AusLaw.Proofs.C2006A00026.fault_repact_f9c505e19c5c` | [C2025C00601](https://www.legislation.gov.au/C2025C00601) |
-| *Personal Property Securities Act 2009* s 7(6) | `paragraph 17(a) of the Acts Interpretation Act 1901` | `/s/17/p/a` omitted/moved from *Acts Interpretation Act 1901* in 2011 | `AusLaw.Proofs.C2009A00130.fault_ref_bd15f8293a03` | [C2024C00719](https://www.legislation.gov.au/C2024C00719) |
-| *Income Tax Assessment Act 1997* s 995-1(1) | `section 16-125 in Schedule 1 to the Taxation Administration Act 1953` | `s 16-125` repealed by Act No. 101, 2006 | `AusLaw.Proofs.C2004A05138.fault_ref_ef2c972e50c8` | [C2026C00471](https://www.legislation.gov.au/C2026C00471) |
+| *Aged Care (Accommodation Payment Security) Act 2006* s 6(1) | `Schedule 1 to the Aged Care Act 1997` | *Aged Care Act 1997* repealed upon commencement of *Aged Care Act 2024* | `AusLaw.Proofs.C2006A00026.fault_repact_f9c505e19c5c` | [C2025C00601](https://www.legislation.gov.au/C2025C00601) |
+| *Radiocommunications Advisory Guidelines (850/900 MHz Band) 2021* s 5(3)(b) | `Schedule 1 to the Radiocommunications (Interpretation) Determination 2015` | Target determination sunsetted / repealed in 2025 | `AusLaw.Proofs.F2021L01148.fault_repact_1fcd54ed80c2` | [F2021L01148](https://www.legislation.gov.au/F2021L01148) |
+| *Telecommunications (Interception and Access) Act 1979* s 5D(5B)(a) | `section 44ZZRF or 44ZZRG of the Competition and Consumer Act 2010` | Cartel provisions moved from `s 44ZZRG` to `s 45AG` | `AusLaw.Proofs.C2004A02124.fault_ref_3767e7953e81` | [C2026C00372](https://www.legislation.gov.au/C2026C00372) |
+| *Interpretation Ordinance 1958 (CI)* s 5(1) (`barrister`) | `section 55D of the Judiciary Act 1903` | `s 55D` repealed in *Judiciary Act 1903* | `AusLaw.Proofs.F2006B00791.fault_ref_896028feac80` | [F2025C01208](https://www.legislation.gov.au/F2025C01208) |
+| *Legislation (Exemptions and Other Matters) Regulation 2015* s 12 | `section 36 of the Radiocommunications Act 1992` | `s 36` repealed in *Radiocommunications Act 1992* | `AusLaw.Proofs.F2015L01475.fault_ref_006b4b18de34` | [F2026C00064](https://www.legislation.gov.au/F2026C00064) |
+| *Income Tax Assessment Act 1997* s 245-145(1)(b) | `Section 124ZAFA of the Income Tax Assessment Act 1936` | `s 124ZAFA` repealed in *ITAA 1936* | `AusLaw.Proofs.C2004A05138.fault_ref_5f403779b6b8` | [C2026C00471](https://www.legislation.gov.au/C2026C00471) |
+| *Competition and Consumer Act 2010* s 131A(2)(c)(iv) | `section 152` | Internal reference to repealed `s 152` | `AusLaw.Proofs.C2004A00109.fault_ref_23c73b6bd96e` | [C2026C00486](https://www.legislation.gov.au/C2026C00486) |
 | *Customs Act 1901* s 154(1) (`trade mark`) | `under the Trade Marks Act 1955` | *Trade Marks Act 1955* repealed by s 232 of *Trade Marks Act 1995* | `AusLaw.Proofs.C1901A00006.fault_repact_61a8f9aa0465` | [C2026C00484](https://www.legislation.gov.au/C2026C00484) |
-| *Seat of Government (Administration) Act 1910* s 12(1)(k) | `Schedule 3 to the Australian Capital Territory (Self-Government) Act 1988` | Schedule 3 repealed by Act No. 6, 1994 | `AusLaw.Proofs.C1910A00025.fault_ref_04635c1c5df3` | [C2017C00093](https://www.legislation.gov.au/C2017C00093) |
-| *Broadcasting Services Act 1992* sch 2 s 7(1)(p) | `section 101B, 101C, 102 or 102A of the Radiocommunications Act 1992` | `s 102A` repealed by Act No. 22, 2015 | `AusLaw.Proofs.C2004A04401.fault_ref_7e34adc88847` | [C2026C00414](https://www.legislation.gov.au/C2026C00414) |
 
-### Unincorporable Parliamentary Amendments (`(md not incorp)` in OPC Endnote 4)
+### Official Unincorporable Amendments (`(md not incorp)` in OPC Endnote 4)
 
 | Provision | OPC Endnote 4 Record | Compilation |
 | :--- | :--- | :--- |
-| *Anti-Money Laundering and Counter-Terrorism Financing Act 2006* s 123 | `am No 110, 2024; No 75, 2025 (md not incorp)` | [C2026C00520](https://www.legislation.gov.au/C2026C00520) |
-| *Tax Agent Services Act 2009* s 70-30 | `am No 38, 2024 (md not incorp)` | [C2026C00441](https://www.legislation.gov.au/C2026C00441) |
+| *Migration Regulations 1994* cl 866.223 | `am Act No 135, 2014 (md not incorp)` | [F2026C01242](https://www.legislation.gov.au/F2026C01242) |
 | *Education Services for Overseas Students Act 2000* s 111A | `am No 83, 2021 (md not incorp)` | [C2026C00474](https://www.legislation.gov.au/C2026C00474) |
-| *Offshore Petroleum and Greenhouse Gas Storage Act 2006* s 790C & s 790D | `am No 43, 2020 (md not incorp)` | [C2026C00394](https://www.legislation.gov.au/C2026C00394) |
-| *Superannuation Industry (Supervision) Act 1993* s 126A | `am No 141, 2020 (md not incorp)` | [C2026C00361](https://www.legislation.gov.au/C2026C00361) |
+| *Cocos (Keeling) Islands Act 1955* s 12 | `am No 4, 2016 (md not incorp)` | [C2021C00085](https://www.legislation.gov.au/C2021C00085) |
+| *Migration Regulations 1994* cl 211.211 | `rs No 211, 1996 (md not incorp) (r 30.2 disallowed)` | [F2026C01242](https://www.legislation.gov.au/F2026C01242) |
+| *Superannuation (SMSF) Taxation Act 1987* s 3 | `am ... No 60, 1996 (md not incorp)` | [C2025C00124](https://www.legislation.gov.au/C2025C00124) |
 
 ---
 
@@ -87,12 +116,12 @@ A core empirical finding of this project is that **63%–82% of raw cross-Act re
 
 ```mermaid
 flowchart LR
-    A["Federal Register API v1 (9,919 Series + Point-in-Time Compilations)"] --> B["Polite Resumable Fetcher (SQLite Cache + EPUB/DOCX)"]
-    B --> C["OPC AST & Endnote 4 Parser (1,003,088 Active Nodes)"]
-    C --> D["Zero-Backtracking Citation Parser (306,116 Edges + Context Tag)"]
-    D --> E["Raw-EPUB Falsification Gate (62 Parser Gaps Filtered)"]
+    A["Federal Register API v1 (82,355 Series + 24,840 Compilations)"] --> B["Polite Resumable Fetcher (SQLite Cache + EPUB/DOCX)"]
+    B --> C["OPC AST & Endnote 4 Parser (1,548,535 Active Nodes)"]
+    C --> D["Recursive-Descent Citation Parser (390,096 Edges + Context Tag)"]
+    D --> E["Raw-EPUB Falsification Gate (1,308 Parser Gaps Filtered)"]
     E --> F["Sharded Lean 4 BST Codegen (AusLaw/Acts/*.lean)"]
-    F --> G["Lean 4 Kernel ('rfl', 0 Axioms) + auslaw-audit"]
+    F --> G["Lean 4 Kernel ('rfl', 0 Axioms) + auslaw-audit (13,755 Theorems)"]
     G --> H["results/proved.{jsonl,csv}"]
     C --> I["Mechanical & Endnote 4 Linter"]
     D --> I
@@ -101,10 +130,10 @@ flowchart LR
     J --> K
 ```
 
-### Verification Guarantees & Caveats
+### Verification Guarantees & Honest Boundaries
 
 - **Zero-axiom Lean 4 kernel proofs**: Every `AusLaw.Kernel` check runs over height-balanced inductive binary search trees (`ActTree`, `ProvTree`) using primitive `Nat.beq` and `Nat.blt`, discharged purely by definitional equality (`rfl`). [`AusLaw/AxiomAudit.lean`](AusLaw/AxiomAudit.lean) runs `Lean.CollectAxioms.collect` across every generated theorem and fails the build if *any* axiom appears (`[]` — forbidding `sorry`, `Classical.choice`, `Quot.sound`, `Lean.ofReduceBool` / `native_decide`, and even `propext`).
-- **What Lean proves vs what still needs legal reading**: Lean proves with mathematical certainty that a target node is absent, repealed, or duplicated *in the extracted AST*. While our tokenized recursive-descent parser, raw-EPUB heading falsification gate, and `operative`/`transitional` tagging remove the vast majority of noise, every row includes verbatim `sentence_context` and a direct `legislation.gov.au` `register_url` so readers can inspect the exact statutory text before treating any edge case as a substantive drafting defect.
+- **What Lean proves vs what parsing assumes**: Lean proves with mathematical certainty that a target node is absent, repealed, or duplicated *in the extracted AST*. Every row includes verbatim `sentence_context` and a direct `legislation.gov.au` `register_url` so lawyers, drafters, and researchers can inspect the exact statutory text directly.
 
 ---
 
@@ -119,6 +148,8 @@ lake exe auslaw-audit AusLaw /tmp/smoke_audit.json
 ./scripts/argus_run_snapshot.sh 2026-12-09 0.45
 
 ./scripts/argus_run_full_register.sh 2026-12-09 0.40
+
+./scripts/argus_rebuild_cached.sh 2026-12-09
 ```
 
 ## Documentation
