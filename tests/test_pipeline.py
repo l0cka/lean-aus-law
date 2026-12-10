@@ -610,6 +610,9 @@ class AusLawPipelineTests(unittest.TestCase):
                 <p class="Definition"><span class="CharBoldItalic">aliased gamma</span> has the same meaning as gamma has in the Beta Act 2021.</p>
                 <p class="Definition"><span class="CharBoldItalic">registered plan</span> has the same meaning as in the Beta Act 2021.</p>
                 <p class="Definition"><span class="CharBoldItalic">g</span><span class="CharBoldItalic">amma</span> has the same meaning as that expression has in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">inline</span><span class="CharBoldItalic"> </span><span class="CharBoldItalic">widget</span> has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">compound term</span> means something under the Beta Act 2021. For this purpose, gamma has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">AQF</span> means gamma, which has the same meaning as in the Beta Act 2021.</p>
                 <p class="Definition"><span class="CharBoldItalic">taxed amount</span> means the taxed amount.</p>
                 <p class="Definition"><span class="CharBoldItalic">loop a</span> means loop b.</p>
                 <p class="Definition"><span class="CharBoldItalic">loop b</span> means loop a.</p>

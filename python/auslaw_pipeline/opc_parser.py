@@ -224,11 +224,14 @@ def _extract_p_block(p_el: ET.Element) -> _Block:
             sect_no_parts.append("-")
         elif taking_sect and c_txt:
             taking_sect = False
-        if taking_leading and c_txt:
-            if _is_bold_italic_span(child):
-                leading_term_parts.append(raw_c)
-            else:
-                taking_leading = False
+        if taking_leading:
+            if c_txt:
+                if _is_bold_italic_span(child):
+                    leading_term_parts.append(raw_c)
+                else:
+                    taking_leading = False
+            elif raw_c and leading_term_parts:
+                leading_term_parts.append(" ")
         if _is_italic_span(child) and c_txt:
             if prev_ended_star or c_txt.startswith("*"):
                 term_clean = c_txt.lstrip("*").strip()
