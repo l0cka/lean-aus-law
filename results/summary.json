@@ -3,29 +3,29 @@
   "corpus": {
     "indexed_series_total": 82355,
     "in_force_compilations_parsed": 24840,
-    "active_provisions": 1548535,
+    "active_provisions": 1548536,
     "endnote4_repealed_tombstones": 20109,
-    "definitions_extracted": 91569,
+    "definitions_extracted": 91572,
     "resolved_citations_checked": 390096,
     "parser_coverage_gaps_filtered": 1308
   },
   "verification": {
     "lean_audit_module": "AusLawGen",
-    "zero_axiom_theorems_total": 13873,
-    "proved_fault_theorems": 12750,
+    "zero_axiom_theorems_total": 13777,
+    "proved_fault_theorems": 12654,
     "axioms_permitted": []
   },
   "totals": {
-    "all_faults": 13754,
-    "proved": 12750,
-    "proved_operative": 8739,
-    "proved_transitional": 4011,
+    "all_faults": 13658,
+    "proved": 12654,
+    "proved_operative": 8644,
+    "proved_transitional": 4010,
     "mechanical": 1004
   },
   "by_context": {
     "proved": {
-      "operative": 8739,
-      "transitional": 4011
+      "operative": 8644,
+      "transitional": 4010
     },
     "mechanical": {
       "operative": 635,
@@ -35,7 +35,7 @@
   "by_family": {
     "proved": {
       "cross_reference": 10555,
-      "logic": 117,
+      "logic": 21,
       "structure": 2078
     },
     "mechanical": {
@@ -46,23 +46,21 @@
   },
   "by_kind": {
     "proved": {
-      "circular_definition": 3,
       "dangling_external_ref": 853,
       "dangling_internal_ref": 6336,
       "duplicate_sibling_number": 2078,
       "numeric_boundary_gap": 2,
-      "phantom_imported_definition": 112,
+      "phantom_imported_definition": 19,
       "repealed_internal_ref": 505,
       "repealed_target_act": 2197,
       "repealed_target_provision": 664
     },
     "proved_operative": {
-      "circular_definition": 3,
       "dangling_external_ref": 332,
       "dangling_internal_ref": 5296,
       "duplicate_sibling_number": 2041,
       "numeric_boundary_gap": 2,
-      "phantom_imported_definition": 111,
+      "phantom_imported_definition": 19,
       "repealed_internal_ref": 161,
       "repealed_target_act": 618,
       "repealed_target_provision": 175
@@ -71,7 +69,6 @@
       "dangling_external_ref": 521,
       "dangling_internal_ref": 1040,
       "duplicate_sibling_number": 37,
-      "phantom_imported_definition": 1,
       "repealed_internal_ref": 344,
       "repealed_target_act": 1579,
       "repealed_target_provision": 489
@@ -112,7 +109,7 @@
     },
     {
       "act": "Income Tax Assessment Act 1997 (C2004A05138)",
-      "count": 135
+      "count": 133
     },
     {
       "act": "Social Security Act 1991 (C2004A04121)",
@@ -124,11 +121,11 @@
     },
     {
       "act": "Corporations Regulations 2001 (F2001B00274)",
-      "count": 92
+      "count": 90
     },
     {
       "act": "Corporations Act 2001 (C2004A00818)",
-      "count": 87
+      "count": 85
     },
     {
       "act": "Offshore Petroleum and Greenhouse Gas Storage Act 2006 (C2006A00014)",
@@ -136,7 +133,7 @@
     },
     {
       "act": "Competition and Consumer (Industry Codes—Oil) Regulations 2017 (F2017L00223)",
-      "count": 82
+      "count": 81
     },
     {
       "act": "Basin Plan 2012 (F2012L02240)",
@@ -179,11 +176,11 @@
       "count": 55
     },
     {
-      "act": "Income Tax Assessment Act 1936 (C1936A00027)",
-      "count": 51
+      "act": "Taxation Administration Act 1953 (C1953A00001)",
+      "count": 50
     },
     {
-      "act": "Taxation Administration Act 1953 (C1953A00001)",
+      "act": "Families, Community Services and Indigenous Affairs and Other Legislation (2006 Budget and Other Measures) Act 2006 (C2006A00082)",
       "count": 50
     }
   ],

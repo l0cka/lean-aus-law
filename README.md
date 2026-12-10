@@ -6,7 +6,7 @@
 [![Zero Axioms](https://img.shields.io/badge/Axioms-%5B%5D_(rfl_only)-1F6F78?style=flat-square)](AusLaw/AxiomAudit.lean)
 [![Snapshot](https://img.shields.io/badge/Federal_Register_Snapshot-2026--12--09-D49A3A?style=flat-square)](results/summary.json)
 [![In-Force Laws](https://img.shields.io/badge/In--Force_Laws-24%2C840_(99.94%25)-0F223D?style=flat-square)](results/summary.json)
-[![Provisions](https://img.shields.io/badge/Active_Provisions-1%2C548%2C535-1F6F78?style=flat-square)](results/summary.json)
+[![Provisions](https://img.shields.io/badge/Active_Provisions-1%2C548%2C536-1F6F78?style=flat-square)](results/summary.json)
 
 <p align="center">
   <img src="docs/lean-aus-law-infographic-charts.png" alt="Formally Verifying Australian Federal Law in Lean 4 — 2026-12-09 Full-Register Snapshot" width="760" />
@@ -24,12 +24,12 @@
 | :--- | ---: |
 | Federal Register Principal series indexed (`<= 2026-12-09`) | **82,355** |
 | In-force compilations parsed (Acts + Constitution + Legislative Instruments) | **24,840 / 24,856 (99.94%)** |
-| Active statutory provision nodes | **1,548,535** |
+| Active statutory provision nodes | **1,548,536** |
 | Endnote 4 repealed provision tombstones | **20,109** |
 | Extracted statutory definitions | **91,569** |
 | Resolved statutory citations checked | **390,096** |
 | Unmapped raw-EPUB headings filtered by falsification gate | **1,308** |
-| Compiled Lean 4 zero-axiom theorems (`rfl`, `axioms = []`) | **13,873** |
+| Compiled Lean 4 zero-axiom theorems (`rfl`, `axioms = []`) | **13,777** |
 
 ### Tier 1 — High-Precision Live Cross-Reference Faults (`1,286` Operative, ~94–97% Blind-Audit Verified)
 
@@ -43,23 +43,25 @@ Across a 48-row independent stratified random spot check (seed `99`), the four r
 | `repealed_internal_ref` | 156 | 5 | **161** | 344 |
 | **Tier 1 Subtotal (`proved`, operative)** | **671** | **615** | **1,286** | **2,933** |
 
-### Tier 1B — Logical Contradiction & Definition-Graph Proofs (`family = "logic"`, `117` Theorems)
+### Tier 1B — Logical Contradiction & Definition-Graph Proofs (`family = "logic"`, `21` Theorems)
 
-Using zero-axiom Lean 4 predicates over `DefTree` (`isPhantomImportedDef`, `isCircularDefCycle`) and scaled integer `Interval` arithmetic (`isUnsatisfiableInterval`, `isBoundaryGapWitness`, `isBoundaryOverlapWitness`):
+Using zero-axiom Lean 4 predicates over `DefTree` (`isPhantomImportedDef`, `isCircularDefCycle`) and scaled integer `Interval` arithmetic (`isUnsatisfiableInterval`, `isBoundaryGapWitness`, `isBoundaryOverlapWitness`), with a strict **zero-occurrence raw-text gate** (requiring the imported term to appear zero times anywhere in the target Act's active text):
 
 | Logic Fault Kind | Principal Acts (Op.) | Legislative Instruments (Op.) | Transitional | Verified Outcome |
 | :--- | ---: | ---: | ---: | :--- |
-| `phantom_imported_definition` | 75 | 36 | 1 | Active definitions importing terms (`"has the same meaning as in <Target Act>"`) that do not exist in the target Act's definitions, headings, or prose |
-| `circular_definition` | 3 | 0 | 0 | 3 self-referential formula-variable definitions in *ITAA 1936*; **0** multi-Act or mutual circular cycles across 91,569 definitions |
-| `numeric_boundary_gap` | 1 | 1 | 0 | Only 2 strict `< w / > w` sibling pairs across 1.55M provisions (both benign upon prose check: whole-dollar rounding and pre/post-waiver day totals) |
-| `unsatisfiable_numeric_interval` | 0 | 0 | 0 | **0** unsatisfiable conjunctive numeric/temporal windows found across all 24,840 laws |
-| `numeric_boundary_overlap` | 0 | 0 | 0 | **0** conflicting inclusive boundary overlaps found across all 24,840 laws |
+| `phantom_imported_definition` | 12 | 7 | 0 | **19 / 19 (100% hand-audited)** definitions importing terms (`"has the same meaning as in <Target Act>"`) that do not appear anywhere in the target Act's active text |
+| `circular_definition` | 0 | 0 | 0 | **0** mutual or cross-Act definition cycles across all 91,569 definitions |
+| `unsatisfiable_numeric_interval` | 0 | 0 | 0 | **0** unsatisfiable conjunctive numeric/temporal windows across all 24,840 laws |
+| `numeric_boundary_overlap` | 0 | 0 | 0 | **0** conflicting inclusive boundary overlaps across all 24,840 laws |
+| `numeric_boundary_gap` | 1 | 1 | 0 | Only 2 strict `< w / > w` sibling pairs across 1.55M provisions (both benign upon prose check: whole-dollar rounding in *Taxation Administration Regulations 2017* s 26 and pre/post-waiver totals in *Farm Household Support Act 2014* s 102A) |
 
-Notable prose-verified `phantom_imported_definition` examples:
-- *Social Security (Administration) Act 1999* s 123SB & s 123TC ([C2026C00442](https://www.legislation.gov.au/C2026C00442)) — imports `registered parenting plan` from *Family Law Act 1975* (abolished & repealed in 2003; theorem `AusLaw.Proofs.C2004A00580.fault_logic_3b906663c4bc`).
-- *Family Law Act 1975* s 4(1) ([C2025C00341](https://www.legislation.gov.au/C2025C00341)) — imports `vested bankruptcy property` from *Bankruptcy Act 1966*, which defines no such term (`AusLaw.Proofs.C2004A00275.fault_logic_bc1a2483aa19`).
-- *Income Tax Assessment Act 1936* s 6(1) ([C2026C00454](https://www.legislation.gov.au/C2026C00454)) — imports `shareholders' funds` from *Life Insurance Act 1995*, which defines no such term (`AusLaw.Proofs.C1936A00027.fault_logic_5ab5c3564617`).
-- *Environment Protection and Biodiversity Conservation Act 1999* sch 1 s 59(3) ([C2026C00369](https://www.legislation.gov.au/C2026C00369)) — imports `removal` from *Migration Act 1958*, which defines no such term (`AusLaw.Proofs.C2004A00485.fault_logic_beb37556d720`).
+Selected 100%-verified zero-occurrence `phantom_imported_definition` examples:
+- *Petroleum Resource Rent Tax Assessment Act 1987* s 2 ([C2024C00818](https://www.legislation.gov.au/C2024C00818)) — imports `Greater Sunrise unit area` from *Offshore Petroleum and Greenhouse Gas Storage Act 2006* (0 occurrences; `AusLaw.Proofs.C2004A03551.fault_logic_647b1665b5a9`).
+- *Superannuation (Government Co-contribution for Low Income Earners) Act 2003* s 56 ([C2018C00325](https://www.legislation.gov.au/C2018C00325)) — imports `reportable fringe benefits total` from *Income Tax Assessment Act 1936* (0 occurrences — lives in *ITAA 1997*/*FBTAA*; `AusLaw.Proofs.C2004A01195.fault_logic_14769730fe4b`).
+- *Income Tax Assessment Act 1936* s 6(1) ([C2026C00454](https://www.legislation.gov.au/C2026C00454)) — imports `shareholders' funds` from *Life Insurance Act 1995* (0 occurrences; `AusLaw.Proofs.C1936A00027.fault_logic_5ab5c3564617`).
+- *Civil Aviation Safety Regulations 1998* s 92.085(1) ([F2026C01047](https://www.legislation.gov.au/F2026C01047)) — imports `screening authority` from *Air Navigation Act 1920* (0 occurrences — moved to *Aviation Transport Security Act 2004*; `AusLaw.Proofs.F1998B00220.fault_logic_fab9c27d1eba`).
+- *Australian Charities and Not-for-profits Commission Regulations 2022* s 1.5 ([F2023C01018](https://www.legislation.gov.au/F2023C01018)) — imports `private ancillary fund` and `private ancillary fund guidelines` from *Income Tax Assessment Act 1997* (0 occurrences — defined in *TAA 1953* Sch 1; `AusLaw.Proofs.F2022L01301.fault_logic_9a9325020fb8`).
+- *Coronavirus Economic Response Package (Payments and Benefits) Rules 2020* s 4(1) ([F2022C00026](https://www.legislation.gov.au/F2022C00026)) — imports `dad and partner pay` and `PPL period` from *Paid Parental Leave Act 2010* (0 occurrences — abolished in 2023; `AusLaw.Proofs.F2020L00419.fault_logic_c7d56b4e2c77`).
 
 ### Tier 2 — Official OPC & Federal Register Mechanical Findings (`1,004` Total)
 
@@ -77,7 +79,7 @@ Extracted directly from Federal Register metadata, OPC `nameHistory`, and OPC En
 
 ### Tier 3 — Additional Internal & Structural Proofs (With Precision Caveats)
 
-[`results/proved.csv`](results/proved.csv) also ships two broader categories proved against the extracted AST (`12,750` total proved rows across all tiers). Blind random sampling shows these still carry non-trivial parser noise from heterogeneous legacy agency Word documents, technical standards, method statements, and munitions lists, so they are reported separately from Tier 1:
+[`results/proved.csv`](results/proved.csv) also ships two broader categories proved against the extracted AST (`12,654` total proved rows across all tiers). Blind random sampling shows these still carry non-trivial parser noise from heterogeneous legacy agency Word documents, technical standards, method statements, and munitions lists, so they are reported separately from Tier 1:
 
 | Fault Kind | Principal Acts (Op.) | Legislative Instruments (Op.) | Transitional | Caveat from Blind Spot Check |
 | :--- | ---: | ---: | ---: | :--- |
@@ -135,11 +137,11 @@ Extracted directly from Federal Register metadata, OPC `nameHistory`, and OPC En
 ```mermaid
 flowchart LR
     A["Federal Register API v1 (82,355 Series + 24,840 Compilations)"] --> B["Polite Resumable Fetcher (SQLite Cache + EPUB/DOCX)"]
-    B --> C["OPC AST & Endnote 4 Parser (1,548,535 Active Nodes)"]
+    B --> C["OPC AST & Endnote 4 Parser (1,548,536 Active Nodes)"]
     C --> D["Recursive-Descent Citation Parser (390,096 Edges + Context Tag)"]
     D --> E["Raw-EPUB Falsification Gate (1,308 Parser Gaps Filtered)"]
     E --> F["Sharded Lean 4 BST Codegen (AusLaw/Acts/*.lean + Defs.lean)"]
-    F --> G["Lean 4 Kernel ('rfl', 0 Axioms) + auslaw-audit (13,873 Theorems)"]
+    F --> G["Lean 4 Kernel ('rfl', 0 Axioms) + auslaw-audit (13,777 Theorems)"]
     G --> H["results/proved.{jsonl,csv}"]
     C --> I["Mechanical & Endnote 4 Linter"]
     D --> I
