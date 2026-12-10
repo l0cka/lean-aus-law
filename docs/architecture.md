@@ -58,3 +58,35 @@ Inside Lean 4's pure trusted kernel reducer (`rfl` definitional reduction, witho
   - `AusLaw/Acts/<SeriesId>.lean`: per-Act `provs : ProvTree` + `theorem provs_valid : isValidProvTree provs = true := rfl`.
   - `AusLaw/Proofs/<SeriesId>.lean`: imports **only** `AusLaw.Index.Acts`, `AusLaw.Acts.<SeriesId>`, and referenced target Act modules, proving one theorem per fault via `⟨..., rfl⟩`.
 - `AusLaw/AxiomAudit.lean` (`lake exe auslaw-audit`) runs Lean metaprogramming inspection (`CollectAxioms.collect`) over every generated `fault_*` constant in `AusLawGen` to guarantee zero axioms (`[]`) before `export.py` emits `results/proved.{jsonl,csv}`.
+
+## 5. Scoped Definition Theory (`AusLaw.Theory`)
+
+`AusLaw/Theory/StatutoryVerification.lean` is a general Lean 4 model of scoped statutory definitions. It uses only Lean core, and its smoke theorems in `AusLaw/Theory/SmokeTest.lean` sit under `AusLaw.SmokeTest.ScopedDefinitions`, so `auslaw-audit` checks them, and through them every theory theorem they use, for zero axioms. The theory's types stay outside the audited prefixes because Lean's generated `injEq` lemmas for structures use `propext`.
+
+It is not yet connected to `codegen.py`: no `results/proved.*` row depends on it.
+
+- **Domain**:
+  - `ScopeHierarchy S` is a forest of scopes (Act, Part, Division, ...) given by `parent`.
+  - A `DefClause` is `(id, scope, term, qualifier, body)`. `Qualifier` is `means`, `includes`, `excludes` ("does not include"), `deemsPos` ("is taken to be") or `deemsNeg` ("is taken not to be").
+  - A body is a `DefExpr`: Boolean combinations of primitive predicates and references to defined terms. `termRef z none` reads term `z` in the scope where the body is being read; `termRef z (some s)` reads it in scope `s`.
+- **Meaning** (`SatisfiesClosure`): an interpretation `I x d r e` says entity `e` falls within term `x` as defined at scope `d` and above, read in scope `r`. The meaning of `x` in scope `s` is the diagonal `I x s s`.
+  - `I x d r e` holds when some ground fires and overrides every exclusion that fires, where the grounds are the base and each `includes` or `deemsPos` clause at `d`, and the exclusions are the `excludes` and `deemsNeg` clauses at `d`.
+  - The base is the `means` clauses at `d`; with none, it is `I x (parent d) r e`; at a parentless scope it is the ordinary meaning `x0`. The base overrides nothing.
+  - A positive clause overrides an exclusion only where `ovr positiveId exclusionId` holds. `ovr` carries the text's "despite" and "subject to" signals. With `noOverride` the formula equals `(base ∨ includes ∨ deemsPos) ∧ ¬(excludes ∨ deemsNeg)` (`closureRHS_noOverride_iff`).
+  - An exclusion inherited from a parent scope sits inside the base, so a child scope's positive clause prevails over it without an override.
+- **Read-in**: every body is evaluated in the reading scope `r`, so a Part-level change to a term reaches Act-level definitions that use that term when they are read in that Part. This follows the method of reading a definition into the operative provision before construing it. The alternative, binding each term where its definition is printed, was rejected because the answer then depends on drafting layout.
+- **Dependency graph** (`DefDepEdge`) over `(d, r, x)`: a clause for `x` at `d` whose body uses `z` depends on `(r, r, z)` for an unscoped reference and `(s, s, z)` for a reference scoped to `s`; with no `means` at `d`, `(d, r, x)` depends on `(parent d, r, x)`.
+- **Theorem** (`unique_stratified_model_extension`): if the dependency graph has a rank into `Nat` that strictly decreases along every edge (`IsRankedDAG`), then for every choice of primitive facts and ordinary meanings there is an interpretation satisfying the closure, and any two agree everywhere. `isRankedDAG_acyclic` shows a ranked graph has no cycle.
+- **Fidelity**: `deemsPos_fidelity` (a deeming that fires and overrides every firing exclusion puts the entity within the term) and `excludes_fidelity` (an exclusion that fires and that nothing overrides keeps it out).
+- **Exclusion cycles**: two shapes of mutually dependent definitions, stated directly on the closure equations for a `means` clause with one `excludes` clause.
+  - `excluded_subset_has_no_meaning`: if A is `base ∧ ¬B` and B is `A ∧ p` (B is defined as a kind of A, and A excludes B), then no meaning for A and B exists once some entity satisfies `base` and `p`. Example: "mercury ... does not include non-Minamata mercury" with "non-Minamata mercury means mercury to be used for ...".
+  - `mutual_exclusion_has_two_meanings`: if A is `baseA ∧ ¬B` and B is `baseB ∧ ¬A`, then an entity satisfying both bases is within A under one meaning and outside it under another. Example: "expert means a person, other than a staff member, ..." with "staff member ... does not include an expert".
+  - Both are schema theorems. No per-instrument row uses them yet; the candidate instruments are in the survey bundle, not in `results/`.
+
+Trade-offs:
+
+- Self-referential definitions ("X includes a former X") have no rank and are rejected, because the definitions then admit more than one meaning.
+- Read-in exposes cycles that a layout-bound reading hides, for example Act-level "worker means employee" with Part-level "employee includes a worker" (`read_in_cycle_is_rejected`).
+- `ovr` is one level: it cannot express "A despite B despite C".
+- Each corpus needs its rank proved by case analysis. Per-Act use needs a `Bool` rank checker with a soundness theorem, in the style of `AusLaw.Kernel.Check`.
+
