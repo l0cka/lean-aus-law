@@ -214,7 +214,8 @@ def _extract_p_block(p_el: ET.Element) -> _Block:
 
     for child in p_el:
         c_cls = child.attrib.get("class", "")
-        c_txt = _clean_text("".join(child.itertext()))
+        raw_c = "".join(child.itertext())
+        c_txt = _clean_text(raw_c)
         if "CharSectno" in c_cls and c_txt:
             if not sect_no_parts or taking_sect:
                 sect_no_parts.append(c_txt)
@@ -223,30 +224,35 @@ def _extract_p_block(p_el: ET.Element) -> _Block:
             sect_no_parts.append("-")
         elif taking_sect and c_txt:
             taking_sect = False
-        if taking_leading and c_txt:
-            if _is_bold_italic_span(child):
-                leading_term_parts.append(c_txt)
-            else:
-                taking_leading = False
+        if taking_leading:
+            if c_txt:
+                if _is_bold_italic_span(child):
+                    leading_term_parts.append(raw_c)
+                else:
+                    taking_leading = False
+            elif raw_c and leading_term_parts:
+                leading_term_parts.append(" ")
         if _is_italic_span(child) and c_txt:
             if prev_ended_star or c_txt.startswith("*"):
                 term_clean = c_txt.lstrip("*").strip()
                 if 1 < len(term_clean) <= 80 and any(ch.isalpha() for ch in term_clean):
                     asterisk_terms.append(term_clean)
         tail = child.tail or ""
-        if taking_leading and tail.strip():
-            taking_leading = False
+        if taking_leading:
+            if tail.strip():
+                taking_leading = False
+            elif tail and leading_term_parts:
+                leading_term_parts.append(" ")
         if taking_sect and tail.strip():
             if tail.strip() in ("-", "\u2011"):
                 sect_no_parts.append("-")
             else:
                 taking_sect = False
-        raw_child_end = "".join(child.itertext())
-        combined_end = raw_child_end + tail
+        combined_end = raw_c + tail
         prev_ended_star = combined_end.endswith("*")
 
     sect_no = "".join(sect_no_parts).replace("\u2011", "-").strip().rstrip(".")
-    leading_term = _clean_text(" ".join(leading_term_parts))
+    leading_term = _clean_text("".join(leading_term_parts))
     return _Block(
         style=style,
         text=full_text,
@@ -352,11 +358,14 @@ def _iter_docx_blocks(raw_xml: bytes) -> list[_Block]:
                 sect_no_parts.append("-")
             elif taking_sect and clean_r:
                 taking_sect = False
-            if taking_leading and clean_r:
-                if is_b and is_i:
-                    leading_parts.append(clean_r)
-                else:
-                    taking_leading = False
+            if taking_leading:
+                if clean_r:
+                    if is_b and is_i:
+                        leading_parts.append(rtxt)
+                    else:
+                        taking_leading = False
+                elif rtxt and leading_parts:
+                    leading_parts.append(" ")
             if is_i and clean_r and (prev_star or clean_r.startswith("*")):
                 tc = clean_r.lstrip("*").strip()
                 if 1 < len(tc) <= 80 and any(ch.isalpha() for ch in tc):
@@ -367,7 +376,7 @@ def _iter_docx_blocks(raw_xml: bytes) -> list[_Block]:
             style=style,
             text=_clean_text("".join(texts)),
             sect_no=sect_no,
-            leading_term=_clean_text(" ".join(leading_parts)),
+            leading_term=_clean_text("".join(leading_parts)),
             asterisk_terms=asterisk_terms,
         )
 

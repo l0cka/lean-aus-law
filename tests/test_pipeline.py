@@ -6,8 +6,13 @@ import tempfile
 import unittest
 import zipfile
 
+from auslaw_pipeline.binding_hazards import analyze_act_binding_hazards
 from auslaw_pipeline.citations import TitleIndex, extract_and_resolve_citations
-from auslaw_pipeline.codegen import _render_chunked_tree, generate_lean_corpus_and_candidates
+from auslaw_pipeline.codegen import (
+    _render_chunked_tree,
+    generate_hazard_modules,
+    generate_lean_corpus_and_candidates,
+)
 from auslaw_pipeline.export import export_verified_results
 from auslaw_pipeline.fetch import compute_act_record_as_of, select_primary_documents
 from auslaw_pipeline.mechanical import collect_mechanical_faults
@@ -412,6 +417,7 @@ class AusLawPipelineTests(unittest.TestCase):
                 corpus_stats={"in_force_compilations_parsed": 2},
                 proved_candidates=proved,
                 mechanical_faults=mech,
+                hazard_candidates=[],
                 verified_theorems_json=verified_json,
             )
             self.assertEqual(summary["totals"]["proved"], len(proved))
@@ -595,6 +601,252 @@ class AusLawPipelineTests(unittest.TestCase):
             self.assertEqual(len(proved), 1)
             self.assertEqual(proved[0].kind, "repealed_target_act")
             self.assertEqual(proved[0].target_series_id, "C2004A05206")
+
+    def test_logic_contradiction_detectors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            act1_epub = _build_synthetic_epub(
+                root / "logic1.epub",
+                """
+                <p class="LongT">An Act testing logical contradictions</p>
+                <p class="ActHead5"><span class="CharSectno">4</span> Definitions</p>
+                <p class="Definition"><span class="CharBoldItalic">alpha</span> has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">phantom widget</span> has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">inline widget</span> has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">aliased gamma</span> has the same meaning as gamma has in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">registered plan</span> has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">g</span><span class="CharBoldItalic">amma</span> has the same meaning as that expression has in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">inline</span><span class="CharBoldItalic"> </span><span class="CharBoldItalic">widget</span> has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">compound term</span> means something under the Beta Act 2021. For this purpose, gamma has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">AQF</span> means gamma, which has the same meaning as in the Beta Act 2021.</p>
+                <p class="Definition"><span class="CharBoldItalic">taxed amount</span> means the taxed amount.</p>
+                <p class="Definition"><span class="CharBoldItalic">loop a</span> means loop b.</p>
+                <p class="Definition"><span class="CharBoldItalic">loop b</span> means loop a.</p>
+                <p class="ActHead5"><span class="CharSectno">10</span> Impossible window</p>
+                <p class="subsection">(1) Notice must be given at least 21 days and not more than 14 days before hearing.</p>
+                <p class="ActHead5"><span class="CharSectno">11</span> Boundary gap</p>
+                <p class="subsection">(1) The fee is:</p>
+                <p class="paragraph">(a) if the value is less than $10,000—$50;</p>
+                <p class="paragraph">(b) if the value is more than $10,000—$200.</p>
+                <p class="ActHead5"><span class="CharSectno">12</span> Boundary overlap</p>
+                <p class="subsection">(1) The levy is:</p>
+                <p class="paragraph">(a) if the amount is $5,000 or less—$10;</p>
+                <p class="paragraph">(b) if the amount is $5,000 or more—$90.</p>
+                <p class="ActHead5"><span class="CharSectno">13</span> Safe with fallback</p>
+                <p class="subsection">(1) The fee is:</p>
+                <p class="paragraph">(a) if the value is less than $10,000—$50;</p>
+                <p class="paragraph">(b) if the value is more than $10,000—$200;</p>
+                <p class="paragraph">(c) in any other case—$100.</p>
+                <p class="ActHead5"><span class="CharSectno">14</span> Safe conjunctive bounds</p>
+                <p class="subsection">(1) An applicant must be:</p>
+                <p class="paragraph">(a) at least 18 years; and</p>
+                <p class="paragraph">(b) at most 18 years.</p>
+                """,
+            )
+            act2_epub = _build_synthetic_epub(
+                root / "logic2.epub",
+                """
+                <p class="LongT">An Act partnering in definition cycles</p>
+                <p class="ActHead5"><span class="CharSectno">4</span> Definitions</p>
+                <p class="Definition"><span class="CharBoldItalic">alpha</span> has the same meaning as in the Alpha Act 2020.</p>
+                <p class="Definition"><span class="CharBoldItalic">gamma</span> means a solid device.</p>
+                <p class="Definition"><span class="CharBoldItalic">delta</span> means a liquid device.</p>
+                <p class="ActHead5"><span class="CharSectno">9</span> Meaning of inline widget</p>
+                <p class="subsection">(1) An inline widget means a widget defined outside a Definition block.</p>
+                <p class="subsection">(6) A registered plan is a plan registered before 2003.</p>
+                """,
+            )
+            p1 = parse_compilation_archives("C2020A00101", "C2026C00101", "Alpha Act 2020", [act1_epub])
+            p2 = parse_compilation_archives("C2021A00102", "C2026C00102", "Beta Act 2021", [act2_epub])
+            series = [
+                compute_act_record_as_of(
+                    {
+                        "id": "C2020A00101",
+                        "name": "Alpha Act 2020",
+                        "makingDate": "2020-01-01T00:00:00",
+                        "collection": "Act",
+                        "seriesType": "Act",
+                        "isPrincipal": True,
+                        "status": "InForce",
+                    },
+                    "2026-12-09",
+                ),
+                compute_act_record_as_of(
+                    {
+                        "id": "C2021A00102",
+                        "name": "Beta Act 2021",
+                        "makingDate": "2021-01-01T00:00:00",
+                        "collection": "Act",
+                        "seriesType": "Act",
+                        "isPrincipal": True,
+                        "status": "InForce",
+                    },
+                    "2026-12-09",
+                ),
+            ]
+            clean_series = [s for s in series if s is not None]
+            tindex = TitleIndex(clean_series)
+            parsed_map = {"C2020A00101": p1, "C2021A00102": p2}
+            cits = extract_and_resolve_citations(parsed_map, tindex)
+            proved, _ = generate_lean_corpus_and_candidates(
+                root_dir=root,
+                snapshot_date="2026-12-09",
+                series_records=clean_series,
+                parsed_acts=parsed_map,
+                citations=cits,
+                title_index=tindex,
+            )
+            logic_faults = [f for f in proved if f.family == "logic"]
+            kinds = sorted(f.kind for f in logic_faults)
+            self.assertEqual(
+                kinds,
+                [
+                    "circular_definition",
+                    "circular_definition",
+                    "numeric_boundary_gap",
+                    "numeric_boundary_overlap",
+                    "phantom_imported_definition",
+                    "unsatisfiable_numeric_interval",
+                ],
+            )
+            self.assertTrue(all("inline widget" not in f.evidence for f in logic_faults))
+            self.assertTrue(all(f.source_path != "/s/13/ss/1/p/a" for f in logic_faults))
+            self.assertTrue(all(f.source_path != "/s/14/ss/1/p/a" for f in logic_faults))
+
+    def test_binding_hazard_scope_usage_and_clause_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epub = _build_synthetic_epub(
+                root / "filters.epub",
+                """
+                <p class="LongT">An Act relating to rosters</p>
+                <p class="ActHead2">Part 1—Preliminary</p>
+                <p class="ActHead5"><span class="CharSectno">4</span> Definitions</p>
+                <p class="subsection">In this Act:</p>
+                <p class="Definition"><span class="CharBoldItalic">employee</span> means a person engaged under a contract of service.</p>
+                <p class="Definition"><span class="CharBoldItalic">inspector</span> means an employee appointed to inspect.</p>
+                <p class="Definition"><span class="CharBoldItalic">officer</span>, in Part 2, means an employee of rank.</p>
+                <p class="Definition"><span class="CharBoldItalic">Part</span> means a part of the employee register.</p>
+                <p class="ActHead5"><span class="CharSectno">5</span> Further definitions</p>
+                <p class="subsection">In this Act:</p>
+                <p class="Definition"><span class="CharBoldItalic">officer</span> includes an employee who commands others.</p>
+                <p class="ActHead2">Part 3—Labour hire</p>
+                <p class="ActHead5"><span class="CharSectno">30</span> Definitions</p>
+                <p class="subsection">In this Part:</p>
+                <p class="Definition"><span class="CharBoldItalic">employee</span> includes a person supplied by a labour hire agency.</p>
+                <p class="ActHead5"><span class="CharSectno">31</span> Duties</p>
+                <p class="subsection">(1) An officer must report each month.</p>
+                <p class="subsection">(2) Records must be kept for 7 years. Note: An inspector may ask for records.</p>
+                <p class="ActHead5"><span class="CharSectno">32</span> Levy</p>
+                <p class="subsection">(1) The levy for a year is worked out using the formula: where:</p>
+                <p class="Definition"><span class="CharBoldItalic">rate</span> means the amount fixed for an employee.</p>
+                <p class="subsection">(2) The rate must be published.</p>
+                """,
+            )
+            act = parse_compilation_archives("C2020A00202", "C2026C00202", "Roster Act 2020", [epub])
+            analysis = analyze_act_binding_hazards(act)
+            self.assertIsNotNone(analysis)
+            self.assertEqual(
+                [
+                    (f.scope, f.inherited_scope, f.inherited_key, f.changed_key, f.inherited_path, f.usage_path)
+                    for f in analysis.findings
+                ],
+                [("/pt/3", "/", "officer", "employee", "/s/5/def/officer", "/s/31/ss/1")],
+            )
+            self.assertNotIn("rate", {key for _, key in analysis.entries})
+
+    def test_binding_hazard_detection_codegen_and_export(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epub = _build_synthetic_epub(
+                root / "hazard.epub",
+                """
+                <p class="LongT">An Act relating to workers</p>
+                <p class="ActHead2">Part 1—Preliminary</p>
+                <p class="ActHead5"><span class="CharSectno">4</span> Definitions</p>
+                <p class="subsection">In this Act:</p>
+                <p class="Definition"><span class="CharBoldItalic">employee</span> means a person engaged under a contract of service.</p>
+                <p class="Definition"><span class="CharBoldItalic">worker</span> means an employee who performs work.</p>
+                <p class="Definition"><span class="CharBoldItalic">supervisor</span> means an employee who directs others.</p>
+                <p class="Definition"><span class="CharBoldItalic">inspector</span> means an employee appointed as an inspector.</p>
+                <p class="ActHead2">Part 3—Labour hire</p>
+                <p class="ActHead5"><span class="CharSectno">30</span> Definitions for this Part</p>
+                <p class="subsection">In this Part:</p>
+                <p class="Definition"><span class="CharBoldItalic">employee</span> includes a person supplied by a labour hire agency.</p>
+                <p class="Definition"><span class="CharBoldItalic">supervisor</span> means a person appointed under section 31.</p>
+                <p class="ActHead5"><span class="CharSectno">31</span> Duties</p>
+                <p class="subsection">(1) A worker must follow reasonable directions.</p>
+                <p class="subsection">(2) A supervisor must keep records.</p>
+                """,
+            )
+            act = parse_compilation_archives("C2020A00201", "C2026C00201", "Worker Act 2020", [epub])
+            analysis = analyze_act_binding_hazards(act)
+            self.assertIsNotNone(analysis)
+            self.assertEqual(
+                [
+                    (f.scope, f.inherited_scope, f.inherited_key, f.changed_key, f.changed_qualifier, f.usage_path)
+                    for f in analysis.findings
+                ],
+                [("/pt/3", "/", "worker", "employee", "includes", "/s/31/ss/1")],
+            )
+            self.assertEqual(analysis.scope_parents, {"/": None, "/pt/3": "/"})
+            self.assertEqual(analysis.entries[("/", "worker")], (True, ("employee",)))
+            self.assertEqual(analysis.entries[("/pt/3", "employee")], (False, ()))
+            self.assertEqual(analysis.entries[("/pt/3", "supervisor")], (True, ()))
+
+            hazards, modules = generate_hazard_modules(root, "2026-12-09", {act.series_id: act})
+            self.assertEqual(modules, ["AusLaw.Hazards.C2020A00201"])
+            self.assertEqual(len(hazards), 1)
+            hazard = hazards[0]
+            self.assertEqual(hazard.scope_path, "/pt/3")
+            self.assertEqual(hazard.inherited_definition_citation, "Worker Act 2020 (Cth) s 4 (def worker)")
+            self.assertEqual(hazard.usage_citation, "Worker Act 2020 (Cth) s 31(1)")
+            lean_src = (root / "AusLaw" / "Hazards" / "C2020A00201.lean").read_text(encoding="utf-8")
+            self.assertIn(f"theorem {hazard.lean_theorem.rsplit('.', 1)[-1]} :", lean_src)
+            self.assertIn(
+                "isBindingHazard ScopeTable.scopes DefTable.scopedDefs 3\n"
+                "      { definedAt := 1, redefinedAt := 2, term := 4, usedTerm := 1 } = true",
+                lean_src,
+            )
+            self.assertIn("{ scopeIdx := 2, depth := 1, parent := some 1 }", lean_src)
+
+            verified_json = root / "verified.json"
+            verified_json.write_text(
+                json.dumps({"module": "AusLawGen", "count": 1, "verified_theorems": [hazard.lean_theorem]}),
+                encoding="utf-8",
+            )
+            summary = export_verified_results(
+                root_dir=root,
+                snapshot_date="2026-12-09",
+                corpus_stats={"in_force_compilations_parsed": 1},
+                proved_candidates=[],
+                mechanical_faults=[],
+                hazard_candidates=hazards,
+                verified_theorems_json=verified_json,
+            )
+            self.assertEqual(summary["hazards"]["total"], 1)
+            self.assertEqual(summary["hazards"]["by_changed_qualifier"], {"includes": 1})
+            self.assertEqual(summary["totals"]["all_faults"], 0)
+            rows = [
+                json.loads(line)
+                for line in (root / "results" / "hazards.jsonl").read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual([r["hazard_id"] for r in rows], [hazard.hazard_id])
+
+            verified_json.write_text(
+                json.dumps({"module": "AusLawGen", "count": 0, "verified_theorems": []}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(RuntimeError):
+                export_verified_results(
+                    root_dir=root,
+                    snapshot_date="2026-12-09",
+                    corpus_stats={"in_force_compilations_parsed": 1},
+                    proved_candidates=[],
+                    mechanical_faults=[],
+                    hazard_candidates=hazards,
+                    verified_theorems_json=verified_json,
+                )
 
     def test_human_citation_formatting(self) -> None:
         self.assertEqual(

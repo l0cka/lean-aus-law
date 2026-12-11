@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 from auslaw_pipeline.citations import TitleIndex, extract_and_resolve_citations
-from auslaw_pipeline.codegen import generate_lean_corpus_and_candidates
+from auslaw_pipeline.codegen import generate_hazard_modules, generate_lean_corpus_and_candidates
 from auslaw_pipeline.export import export_verified_results
 from auslaw_pipeline.fetch import harvest_snapshot
 from auslaw_pipeline.mechanical import collect_mechanical_faults
@@ -13,6 +13,7 @@ from auslaw_pipeline.models import (
     ActRecord,
     CompilationRecord,
     FaultRecord,
+    HazardRecord,
     ProvisionStatus,
 )
 from auslaw_pipeline.opc_parser import parse_snapshot_compilations
@@ -66,6 +67,11 @@ def cmd_prepare_lean(args: argparse.Namespace) -> int:
         citations=citations,
         title_index=title_index,
     )
+    hazard_cands, hazard_modules = generate_hazard_modules(
+        root_dir=root_dir,
+        snapshot_date=args.as_of,
+        parsed_acts=parsed_acts,
+    )
     proved_cands, _ = generate_lean_corpus_and_candidates(
         root_dir=root_dir,
         snapshot_date=args.as_of,
@@ -74,6 +80,7 @@ def cmd_prepare_lean(args: argparse.Namespace) -> int:
         citations=citations,
         title_index=title_index,
         only_referenced_acts=args.only_referenced_acts,
+        extra_modules=tuple(hazard_modules),
     )
 
     active_provs = sum(
@@ -106,6 +113,7 @@ def cmd_prepare_lean(args: argparse.Namespace) -> int:
         },
         "mechanical_faults": [m.to_dict() for m in mech_faults],
         "proved_candidates": [p.to_dict() for p in proved_cands],
+        "hazard_candidates": [h.to_dict() for h in hazard_cands],
     }
     state_path = snap_dir / "pipeline_state.json"
     state_path.write_text(json.dumps(stage_state, indent=2), encoding="utf-8")
@@ -113,7 +121,7 @@ def cmd_prepare_lean(args: argparse.Namespace) -> int:
     print(
         f"[prepare-lean] acts={len(parsed_acts)} active_provs={active_provs} "
         f"citations={len(citations)} proved_candidates={len(proved_cands)} "
-        f"(operative={op_proved}) mechanical={len(mech_faults)} "
+        f"(operative={op_proved}) mechanical={len(mech_faults)} hazards={len(hazard_cands)} "
         f"coverage_gaps_filtered={len(coverage_gaps)}",
         flush=True,
     )
@@ -126,6 +134,7 @@ def cmd_export(args: argparse.Namespace) -> int:
     state = json.loads((snap_dir / "pipeline_state.json").read_text(encoding="utf-8"))
     proved_cands = [FaultRecord(**r) for r in state["proved_candidates"]]
     mech_faults = [FaultRecord(**r) for r in state["mechanical_faults"]]
+    hazard_cands = [HazardRecord(**r) for r in state["hazard_candidates"]]
     verified_json = Path(args.verified_theorems).resolve()
 
     summary = export_verified_results(
@@ -134,12 +143,14 @@ def cmd_export(args: argparse.Namespace) -> int:
         corpus_stats=state["corpus_stats"],
         proved_candidates=proved_cands,
         mechanical_faults=mech_faults,
+        hazard_candidates=hazard_cands,
         verified_theorems_json=verified_json,
     )
     print(
         f"[export] exported proved={summary['totals']['proved']} "
         f"(operative={summary['totals']['proved_operative']}) "
-        f"mechanical={summary['totals']['mechanical']} -> {root_dir / 'results'}",
+        f"mechanical={summary['totals']['mechanical']} "
+        f"hazards={summary['hazards']['total']} -> {root_dir / 'results'}",
         flush=True,
     )
     return 0

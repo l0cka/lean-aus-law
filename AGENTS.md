@@ -9,4 +9,4 @@
 - **Federal Register politeness**:
   - Respect `https://api.prod.legislation.gov.au/v1/` and `legislation.gov.au` throttling limits. Never disable rate limiting or caching in `auslaw_pipeline.fetch`; keep SQLite/content-addressed download state resumable and idempotent.
 - **Zero-axiom kernel invariant**:
-  - No row may be written to `results/proved.jsonl` or `results/proved.csv` unless its named `lean_theorem` compiled in `AusLawGen` and passed `auslaw_pipeline.audit_axioms` with zero axioms (forbidding `sorry`, `axiom`, `Classical.choice`, and `native_decide` / `Lean.ofReduceBool`).
+  - No row may be written to `results/proved.jsonl`, `results/proved.csv`, `results/hazards.jsonl` or `results/hazards.csv` unless its named `lean_theorem` compiled in `AusLawGen` and passed `auslaw_pipeline.audit_axioms` with zero axioms (forbidding `sorry`, `axiom`, `Classical.choice`, and `native_decide` / `Lean.ofReduceBool`).
