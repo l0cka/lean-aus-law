@@ -96,13 +96,13 @@ Extracted directly from Federal Register metadata, OPC `nameHistory`, and OPC En
 | Instruments affected | **125** |
 | Operative / transitional | **841 / 18** |
 | Local definition replaces the term (`means`) / adds to it (`includes`) / narrows it (`excludes`) | **364 / 310 / 82** |
-| Real, in a random sample of 15 drawn from this list | **10 (about two in three)** |
+| Real, in a random sample of 15 drawn from this list | **8 (about half)** |
 
 Most affected: *Corporations Act 2001* (96), *Civil Aviation Safety Regulations 1998* (60), *Income Tax Assessment Act 1936* (49), *Customs Act 1901* (45), *Family Law Act 1975* (37).
 
 Audited example: *Family Law Act 1975* s 4(1) defines `property settlement proceedings` by reference to the parties to a `marriage`; Part VIIIB says `marriage` includes a void marriage, and uses `property settlement proceedings` ([C2025C00341](https://www.legislation.gov.au/C2025C00341), `AusLaw.Hazards.C2004A00275.hazard_b706ac6a3be8`). Read-in carries the void-marriage extension into the Act-level definition; the lexical reading does not.
 
-A hazard is a question for the reader, not a drafting defect. In the 10 sampled rows that are real, the lexical reading was right in 4, read-in in 1, and nothing turned on it in 5. The sample (seed 20261212) was read from the definition and usage text in each row and has not had legal review. The 5 that are not real: a term matched inside a longer term (2) or inside a heading (1), a word used in a different sense (1), and a local definition limited to a context that the outer definition is not in (1).
+A hazard is a question for the reader, not a drafting defect. In the 8 sampled rows that are real, the lexical reading was right in 3 and nothing turned on it in 5; read-in was right in none. The sample (seed 20261212) was read from the definition and usage text in each row, each verdict was then reviewed by hand, and four were settled against the source provisions. The 7 that are not real: a term matched inside a longer term (2) or inside a heading (1), a word used in a different sense (2), and a local definition limited to a context that the outer definition is not in (2).
 
 ---
 
