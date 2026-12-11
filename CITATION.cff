@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software or dataset, please cite it using the metadata from this file."
+type: software
+title: "lean-aus-law: Formal verification and structural auditing for Australian Commonwealth legislation in Lean 4"
+abstract: "Formal verification and structural auditing for Australian Commonwealth legislation in Lean 4."
+authors:
+  - family-names: "Alkurdi"
+    given-names: "Daniel"
+repository-code: "https://github.com/l0cka/lean-aus-law"
+version: "0.1.0"
+date-released: "2026-12-11"
+keywords:
+  - "lean-4"
+  - "formal-verification"
+  - "theorem-proving"
+  - "australian-law"
+  - "commonwealth-legislation"
+  - "statutory-interpretation"
+  - "computational-law"
