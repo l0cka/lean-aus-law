@@ -972,8 +972,10 @@ class AusLawPipelineTests(unittest.TestCase):
         import tokenize
 
         repo_root = Path(__file__).resolve().parents[1]
-        for py_file in list((repo_root / "python").rglob("*.py")) + list(
-            (repo_root / "tests").rglob("*.py")
+        for py_file in (
+            list((repo_root / "python").rglob("*.py"))
+            + list((repo_root / "tests").rglob("*.py"))
+            + list((repo_root / "scripts").rglob("*.py"))
         ):
             with py_file.open("rb") as fh:
                 for tok in tokenize.tokenize(fh.readline):

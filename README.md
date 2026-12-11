@@ -12,7 +12,7 @@
   <img src="docs/lean-aus-law-infographic-charts.png" alt="Formally Verifying Australian Federal Law in Lean 4 — 2026-12-09 Full-Register Snapshot" width="760" />
 </p>
 
-`lean-aus-law` ingests official compilations of **all 24,840 in-force Australian Commonwealth Principal Acts, Regulations, and Legislative Instruments** (`1,267` Principal Acts + *Commonwealth of Australia Constitution Act* + `23,573` Legislative Instruments, indexed against **`82,355`** Federal Register Principal series) pinned as at **`2026-12-09`**. It parses Office of Parliamentary Counsel (OPC) EPUB/XHTML and WordprocessingML renditions into typed provision trees, resolves cross-references with a zero-backtracking recursive-descent parser, compiles sharded binary search trees into **Lean 4**, audits every generated theorem for an empty axiom footprint (`axioms = []`), and publishes machine-readable results in [`results/`](results/SCHEMA.md).
+`lean-aus-law` ingests official compilations of **all 24,840 in-force Australian Commonwealth Principal Acts, Regulations, and Legislative Instruments** (`1,266` Principal Acts + *Commonwealth of Australia Constitution Act* + `23,573` Legislative Instruments, indexed against **`82,355`** Federal Register Principal series) pinned as at **`2026-12-09`**. It parses Office of Parliamentary Counsel (OPC) EPUB/XHTML and WordprocessingML renditions into typed provision trees, resolves cross-references with a zero-backtracking recursive-descent parser, compiles sharded binary search trees into **Lean 4**, audits every generated theorem for an empty axiom footprint (`axioms = []`), and publishes machine-readable results in [`results/`](results/SCHEMA.md).
 
 ---
 
@@ -26,10 +26,10 @@
 | In-force compilations parsed (Acts + Constitution + Legislative Instruments) | **24,840 / 24,856 (99.94%)** |
 | Active statutory provision nodes | **1,548,536** |
 | Endnote 4 repealed provision tombstones | **20,109** |
-| Extracted statutory definitions | **91,569** |
+| Extracted statutory definitions | **91,572** |
 | Resolved statutory citations checked | **390,096** |
 | Unmapped raw-EPUB headings filtered by falsification gate | **1,308** |
-| Compiled Lean 4 zero-axiom theorems (`rfl`, `axioms = []`) | **14,886** |
+| Compiled Lean 4 zero-axiom theorems (`rfl`, `axioms = []`) | **14,901** |
 
 ### Tier 1 — High-Precision Live Cross-Reference Faults (`1,286` Operative, ~94–97% Blind-Audit Verified)
 
@@ -40,8 +40,8 @@ Across a 48-row independent stratified random spot check (seed `99`), the four r
 | `repealed_target_act` | 288 | 330 | **618** | 1,579 |
 | `dangling_external_ref` | 130 | 202 | **332** | 521 |
 | `repealed_target_provision` | 97 | 78 | **175** | 489 |
-| `repealed_internal_ref` | 156 | 5 | **161** | 344 |
-| **Tier 1 Subtotal (`proved`, operative)** | **671** | **615** | **1,286** | **2,933** |
+| `repealed_internal_ref` | 155 | 6 | **161** | 344 |
+| **Tier 1 Subtotal (`proved`, operative)** | **670** | **616** | **1,286** | **2,933** |
 
 ### Tier 1B — Logical Contradiction & Definition-Graph Proofs (`family = "logic"`, `21` Theorems)
 
@@ -50,7 +50,7 @@ Using zero-axiom Lean 4 predicates over `DefTree` (`isPhantomImportedDef`, `isCi
 | Logic Fault Kind | Principal Acts (Op.) | Legislative Instruments (Op.) | Transitional | Verified Outcome |
 | :--- | ---: | ---: | ---: | :--- |
 | `phantom_imported_definition` | 12 | 7 | 0 | **19 / 19 (100% hand-audited)** definitions importing terms (`"has the same meaning as in <Target Act>"`) that do not appear anywhere in the target Act's active text |
-| `circular_definition` | 0 | 0 | 0 | **0** mutual or cross-Act definition cycles across all 91,569 definitions |
+| `circular_definition` | 0 | 0 | 0 | **0** mutual or cross-Act definition cycles across all 91,572 definitions |
 | `unsatisfiable_numeric_interval` | 0 | 0 | 0 | **0** unsatisfiable conjunctive numeric/temporal windows across all 24,840 laws |
 | `numeric_boundary_overlap` | 0 | 0 | 0 | **0** conflicting inclusive boundary overlaps across all 24,840 laws |
 | `numeric_boundary_gap` | 1 | 1 | 0 | Only 2 strict `< w / > w` sibling pairs across 1.55M provisions (both benign upon prose check: whole-dollar rounding in *Taxation Administration Regulations 2017* s 26 and pre/post-waiver totals in *Farm Household Support Act 2014* s 102A) |
@@ -60,8 +60,8 @@ Selected 100%-verified zero-occurrence `phantom_imported_definition` examples:
 - *Superannuation (Government Co-contribution for Low Income Earners) Act 2003* s 56 ([C2018C00325](https://www.legislation.gov.au/C2018C00325)) — imports `reportable fringe benefits total` from *Income Tax Assessment Act 1936* (0 occurrences — lives in *ITAA 1997*/*FBTAA*; `AusLaw.Proofs.C2004A01195.fault_logic_14769730fe4b`).
 - *Income Tax Assessment Act 1936* s 6(1) ([C2026C00454](https://www.legislation.gov.au/C2026C00454)) — imports `shareholders' funds` from *Life Insurance Act 1995* (0 occurrences; `AusLaw.Proofs.C1936A00027.fault_logic_5ab5c3564617`).
 - *Civil Aviation Safety Regulations 1998* s 92.085(1) ([F2026C01047](https://www.legislation.gov.au/F2026C01047)) — imports `screening authority` from *Air Navigation Act 1920* (0 occurrences — moved to *Aviation Transport Security Act 2004*; `AusLaw.Proofs.F1998B00220.fault_logic_fab9c27d1eba`).
-- *Australian Charities and Not-for-profits Commission Regulations 2022* s 1.5 ([F2023C01018](https://www.legislation.gov.au/F2023C01018)) — imports `private ancillary fund` and `private ancillary fund guidelines` from *Income Tax Assessment Act 1997* (0 occurrences — defined in *TAA 1953* Sch 1; `AusLaw.Proofs.F2022L01301.fault_logic_9a9325020fb8`).
-- *Coronavirus Economic Response Package (Payments and Benefits) Rules 2020* s 4(1) ([F2022C00026](https://www.legislation.gov.au/F2022C00026)) — imports `dad and partner pay` and `PPL period` from *Paid Parental Leave Act 2010* (0 occurrences — abolished in 2023; `AusLaw.Proofs.F2020L00419.fault_logic_c7d56b4e2c77`).
+- *Australian Charities and Not-for-profits Commission Regulations 2022* s 1.5 ([F2023C01018](https://www.legislation.gov.au/F2023C01018)) — imports `private ancillary fund` and `private ancillary fund guidelines` from *Income Tax Assessment Act 1997* (0 occurrences — defined in *TAA 1953* Sch 1; `AusLaw.Proofs.F2022L01301.fault_logic_9a9325020fb8`, `AusLaw.Proofs.F2022L01301.fault_logic_d086c90851ac`).
+- *Coronavirus Economic Response Package (Payments and Benefits) Rules 2020* s 4(1) ([F2022C00026](https://www.legislation.gov.au/F2022C00026)) — imports `dad and partner pay` and `PPL period` from *Paid Parental Leave Act 2010* (0 occurrences — abolished in 2023; `AusLaw.Proofs.F2020L00419.fault_logic_aa7d5f3832ae`, `AusLaw.Proofs.F2020L00419.fault_logic_c7d56b4e2c77`).
 
 ### Tier 2 — Official OPC & Federal Register Mechanical Findings (`1,004` Total)
 
@@ -83,26 +83,26 @@ Extracted directly from Federal Register metadata, OPC `nameHistory`, and OPC En
 
 | Fault Kind | Principal Acts (Op.) | Legislative Instruments (Op.) | Transitional | Caveat from Blind Spot Check |
 | :--- | ---: | ---: | ---: | :--- |
-| `dangling_internal_ref` | 1,756 | 3,540 | 1,040 | Contains genuine broken internal refs (~50% in Acts) mixed with non-OPC agency document headings and bibliographic citations |
+| `dangling_internal_ref` | 1,754 | 3,542 | 1,040 | Contains genuine broken internal refs (~50% in Acts) mixed with non-OPC agency document headings and bibliographic citations |
 | `duplicate_sibling_number` | 185 | 1,856 | 37 | Predominantly structural formatting noise (method statements, technical standards, munitions lists, treaties) rather than drafting defects |
 
-### Interpretation Hazards — Definitions That Can Change Meaning Inside a Part (`859`, Not Faults)
+### Interpretation Hazards — Definitions That Can Change Meaning Inside a Part (`737`, Not Faults)
 
-[`results/hazards.csv`](results/hazards.csv) lists places where a definition made for the whole instrument uses a term that a Part, Division or section defines again for itself, and the outer definition is used inside that Part. The reader must decide whether the inner term takes its local meaning (read-in) or the meaning it has where the outer definition is printed (lexical). `AusLaw/Theory/Binding.lean` proves that these are the only places where that choice can change a result.
+[`results/hazards.csv`](results/hazards.csv) lists places where a definition made for the whole instrument (or an outer Chapter/Part) uses a term that a Part, Division or section defines again for itself, and the outer definition is used inside that Part. The reader must decide whether the inner term takes its local meaning (read-in) or the meaning it has where the outer definition is printed (lexical). [`AusLaw/Theory/Binding.lean`](AusLaw/Theory/Binding.lean) proves that these are the only places where that choice can change a result (`readings_agree_where_hazard_free`), and [`AusLaw/Theory/KernelBridge.lean`](AusLaw/Theory/KernelBridge.lean) proves with zero axioms that every generated `Bool` kernel check entails the theoretical hazard predicate (`isBindingHazard_sound`).
 
 | Measure | Value |
 | :--- | ---: |
-| Hazards, each with a zero-axiom theorem in `AusLaw.Hazards.*` | **859** |
-| Instruments affected | **125** |
-| Operative / transitional | **841 / 18** |
-| Local definition replaces the term (`means`) / adds to it (`includes`) / narrows it (`excludes`) | **364 / 310 / 82** |
-| Real, in a random sample of 15 drawn from this list | **8 (about half)** |
+| Hazards, each with a zero-axiom theorem in `AusLaw.Hazards.*` | **737** |
+| Instruments affected | **116** |
+| Operative / transitional | **719 / 18** |
+| Local definition replaces the term (`means`) / adds to it (`includes`) / narrows it (`excludes`) | **315 / 263 / 76** |
+| Real, in a random sample of 20 drawn from this list | **16 (four in five; 95% Wilson CI 58%–92%)** |
 
-Most affected: *Corporations Act 2001* (96), *Civil Aviation Safety Regulations 1998* (60), *Income Tax Assessment Act 1936* (49), *Customs Act 1901* (45), *Family Law Act 1975* (37).
+Most affected: *Corporations Act 2001* (51), *Income Tax Assessment Act 1936* (48), *Civil Aviation Safety Regulations 1998* (46), *Customs Act 1901* (42), *Competition and Consumer Act 2010* (37), *Family Law Act 1975* (37).
 
 Audited example: *Family Law Act 1975* s 4(1) defines `property settlement proceedings` by reference to the parties to a `marriage`; Part VIIIB says `marriage` includes a void marriage, and uses `property settlement proceedings` ([C2025C00341](https://www.legislation.gov.au/C2025C00341), `AusLaw.Hazards.C2004A00275.hazard_b706ac6a3be8`). Read-in carries the void-marriage extension into the Act-level definition; the lexical reading does not.
 
-A hazard is a question for the reader, not a drafting defect. In the 8 sampled rows that are real, the lexical reading was right in 3 and nothing turned on it in 5; read-in was right in none. The sample (seed 20261212) was read from the definition and usage text in each row, each verdict was then reviewed by hand, and four were settled against the source provisions. The 7 that are not real: a term matched inside a longer term (2) or inside a heading (1), a word used in a different sense (2), and a local definition limited to a context that the outer definition is not in (2).
+A hazard is a question for the reader, not a drafting defect. In a fresh random sample of 20 rows drawn after the current extraction rules were fixed (seed `20261213`) and verified by hand against the full compilation provisions, **16 of 20 (80%)** were real: the lexical reading was right in 7, read-in in 3, and nothing turned on the choice in 6. The 4 that were not real were words used in an ordinary or different sense (3) and an anaphoric shorthand reference (`"of the Convention"`, 1); a sample of 20 leaves a 95% Wilson interval of roughly 58% to 92%.
 
 ---
 
@@ -129,7 +129,7 @@ A hazard is a question for the reader, not a drafting defect. In the 8 sampled r
 
 | Source Provision | Live Statutory Citation | Verified Defect | Lean 4 Theorem (`axioms = []`) | Compilation |
 | :--- | :--- | :--- | :--- | :--- |
-| *Aged Care (Accommodation Payment Security) Act 2006* s 6(1) | `Schedule 1 to the Aged Care Act 1997` | *Aged Care Act 1997* repealed upon commencement of *Aged Care Act 2024* | `AusLaw.Proofs.C2006A00026.fault_repact_f9c505e19c5c` | [C2025C00601](https://www.legislation.gov.au/C2025C00601) |
+| *Aged Care (Accommodation Payment Security) Act 2006* s 6(1) | `Schedule 1 to the Aged Care Act 1997` | *Aged Care Act 1997* repealed by *Aged Care (Consequential and Transitional Provisions) Act 2024* Sch 3 item 1 | `AusLaw.Proofs.C2006A00026.fault_repact_f9c505e19c5c` | [C2025C00601](https://www.legislation.gov.au/C2025C00601) |
 | *Radiocommunications Advisory Guidelines (850/900 MHz Band) 2021* s 5(3)(b) | `Schedule 1 to the Radiocommunications (Interpretation) Determination 2015` | Target determination sunsetted / repealed in 2025 | `AusLaw.Proofs.F2021L01148.fault_repact_1fcd54ed80c2` | [F2021L01148](https://www.legislation.gov.au/F2021L01148) |
 | *Telecommunications (Interception and Access) Act 1979* s 5D(5B)(a) | `section 44ZZRF or 44ZZRG of the Competition and Consumer Act 2010` | Cartel provisions moved from `s 44ZZRG` to `s 45AG` | `AusLaw.Proofs.C2004A02124.fault_ref_3767e7953e81` | [C2026C00372](https://www.legislation.gov.au/C2026C00372) |
 | *Interpretation Ordinance 1958 (CI)* s 5(1) (`barrister`) | `section 55D of the Judiciary Act 1903` | `s 55D` repealed in *Judiciary Act 1903* | `AusLaw.Proofs.F2006B00791.fault_ref_896028feac80` | [F2025C01208](https://www.legislation.gov.au/F2025C01208) |
@@ -159,7 +159,7 @@ flowchart LR
     C --> D["Recursive-Descent Citation Parser (390,096 Edges + Context Tag)"]
     D --> E["Raw-EPUB Falsification Gate (1,308 Parser Gaps Filtered)"]
     E --> F["Sharded Lean 4 BST Codegen (AusLaw/Acts/*.lean + Defs.lean)"]
-    F --> G["Lean 4 Kernel ('rfl', 0 Axioms) + auslaw-audit (14,886 Theorems)"]
+    F --> G["Lean 4 Kernel ('rfl', 0 Axioms) + auslaw-audit (14,901 Theorems)"]
     G --> H["results/proved.{jsonl,csv}"]
     C --> I["Mechanical & Endnote 4 Linter"]
     D --> I
@@ -179,18 +179,29 @@ flowchart LR
 
 ## Reproducing Locally or on a Build Host
 
+Prerequisites: Python `>= 3.11` (`uv` recommended for full-corpus scripts), Lean `v4.16.0` via [`elan`](https://github.com/leanprover/elan) for kernel builds, and `Pillow` for regenerating the chart PNG.
+
 ```bash
 ./scripts/check_fixtures.sh
 
 lake build AusLaw auslaw-verify auslaw-audit
 lake exe auslaw-audit AusLaw /tmp/smoke_audit.json
 
-./scripts/argus_run_snapshot.sh 2026-12-09 0.45
-
 ./scripts/argus_run_full_register.sh 2026-12-09 0.40
 
 ./scripts/argus_rebuild_cached.sh 2026-12-09
+
+python3 ./scripts/render_infographic.py
 ```
+
+- `./scripts/check_fixtures.sh` runs offline parser/citation/hazard unit tests, zero-comment checks, and dataset/README parity verification (`tests/`).
+- `lake build AusLaw ... && lake exe auslaw-audit AusLaw ...` compiles and zero-axiom-audits the hand-written kernel, scoped-definition theory, and soundness bridge (`155` theorems).
+- `./scripts/argus_run_full_register.sh` harvests all `82,355` Principal series and `24,840` in-force compilations as at `2026-12-09`, compiles `AusLawGen` (`14,901` zero-axiom theorems), and exports `results/` (`./scripts/argus_run_snapshot.sh` runs the Principal-Acts-only subset).
+- `./scripts/argus_rebuild_cached.sh` regenerates and re-audits `AusLawGen` and `results/` from an existing `data/snapshots/<date>/` cache.
+
+## Data Source & Attribution (`CC BY 4.0`)
+
+Statutory titles, compilation metadata, Endnote 4 entries, and verbatim legislative excerpts in [`results/`](results/SCHEMA.md) are sourced from the official **Federal Register of Legislation** ([`https://www.legislation.gov.au`](https://www.legislation.gov.au), Office of Parliamentary Counsel, Commonwealth of Australia) and redistributed under the [Creative Commons Attribution 4.0 International (`CC BY 4.0`)](https://creativecommons.org/licenses/by/4.0/) licence.
 
 ## Documentation
 
