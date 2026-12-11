@@ -11,9 +11,9 @@
   },
   "verification": {
     "lean_audit_module": "AusLawGen",
-    "zero_axiom_theorems_total": 14886,
+    "zero_axiom_theorems_total": 14901,
     "proved_fault_theorems": 12654,
-    "hazard_theorems": 859,
+    "hazard_theorems": 737,
     "axioms_permitted": []
   },
   "totals": {
@@ -288,80 +288,76 @@
     }
   ],
   "hazards": {
-    "total": 859,
-    "instruments_affected": 125,
+    "total": 737,
+    "instruments_affected": 116,
     "by_context": {
-      "operative": 841,
+      "operative": 719,
       "transitional": 18
     },
     "by_changed_qualifier": {
-      "excludes": 82,
-      "import": 35,
-      "includes": 310,
-      "means": 364,
-      "other": 34,
-      "signpost": 34
+      "excludes": 76,
+      "import": 33,
+      "includes": 263,
+      "means": 315,
+      "other": 18,
+      "signpost": 32
     },
     "top_acts": [
       {
         "act": "Corporations Act 2001 (C2004A00818)",
-        "count": 96
-      },
-      {
-        "act": "Civil Aviation Safety Regulations 1998 (F1998B00220)",
-        "count": 60
+        "count": 51
       },
       {
         "act": "Income Tax Assessment Act 1936 (C1936A00027)",
-        "count": 49
+        "count": 48
+      },
+      {
+        "act": "Civil Aviation Safety Regulations 1998 (F1998B00220)",
+        "count": 46
       },
       {
         "act": "Customs Act 1901 (C1901A00006)",
-        "count": 45
+        "count": 42
+      },
+      {
+        "act": "Competition and Consumer Act 2010 (C2004A00109)",
+        "count": 37
       },
       {
         "act": "Family Law Act 1975 (C2004A00275)",
         "count": 37
       },
       {
-        "act": "Crimes Act 1914 (C1914A00012)",
-        "count": 35
-      },
-      {
-        "act": "Commonwealth Electoral Act 1918 (C1918A00027)",
-        "count": 35
-      },
-      {
         "act": "Copyright Act 1968 (C1968A00063)",
         "count": 35
       },
       {
-        "act": "Competition and Consumer Act 2010 (C2004A00109)",
-        "count": 34
+        "act": "Commonwealth Electoral Act 1918 (C1918A00027)",
+        "count": 31
+      },
+      {
+        "act": "Crimes Act 1914 (C1914A00012)",
+        "count": 28
       },
       {
         "act": "Offshore Petroleum and Greenhouse Gas Storage Act 2006 (C2006A00014)",
-        "count": 29
+        "count": 27
       },
       {
         "act": "Health Insurance Act 1973 (C2004A00101)",
-        "count": 24
-      },
-      {
-        "act": "Veterans' Entitlements Act 1986 (C2004A03268)",
-        "count": 19
+        "count": 23
       },
       {
         "act": "Service and Execution of Process Act 1992 (C2004A04463)",
-        "count": 16
+        "count": 17
+      },
+      {
+        "act": "Veterans' Entitlements Act 1986 (C2004A03268)",
+        "count": 15
       },
       {
         "act": "Telecommunications Act 1997 (C2004A05145)",
         "count": 14
-      },
-      {
-        "act": "Bankruptcy Act 1966 (C1966A00033)",
-        "count": 13
       },
       {
         "act": "Environment Protection and Biodiversity Conservation Act 1999 (C2004A00485)",
@@ -369,31 +365,23 @@
       },
       {
         "act": "Superannuation Industry (Supervision) Act 1993 (C2004A04633)",
-        "count": 13
-      },
-      {
-        "act": "Australian Securities and Investments Commission Act 2001 (C2004A00819)",
-        "count": 12
-      },
-      {
-        "act": "Defence Forces Retirement Benefits Act 1948 (C1948A00031)",
-        "count": 10
+        "count": 11
       },
       {
         "act": "Migration Act 1958 (C1958A00062)",
         "count": 9
       },
       {
-        "act": "Criminal Code Act 1995 (C2004A04868)",
+        "act": "Bankruptcy Act 1966 (C1966A00033)",
+        "count": 9
+      },
+      {
+        "act": "Australian Securities and Investments Commission Act 2001 (C2004A00819)",
         "count": 9
       },
       {
         "act": "Family Law (Superannuation) (Methods and Factors for Valuing Particular Superannuation Interests) Approval 2025 (F2025L00281)",
         "count": 9
-      },
-      {
-        "act": "Social Security Act 1991 (C2004A04121)",
-        "count": 8
       },
       {
         "act": "Seafarers Rehabilitation and Compensation Act 1992 (C2004A04525)",
@@ -402,6 +390,18 @@
       {
         "act": "Local Government (Financial Assistance) Act 1995 (C2004A04936)",
         "count": 8
+      },
+      {
+        "act": "Social Security Act 1991 (C2004A04121)",
+        "count": 7
+      },
+      {
+        "act": "Criminal Code Act 1995 (C2004A04868)",
+        "count": 7
+      },
+      {
+        "act": "Judiciary Act 1903 (C1903A00006)",
+        "count": 6
       }
     ]
   }

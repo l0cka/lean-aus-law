@@ -808,6 +808,62 @@ class AusLawPipelineTests(unittest.TestCase):
             )
             self.assertNotIn("base", {key for _, key in analysis.entries})
 
+    def test_binding_hazard_precision_filters(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epub = _build_synthetic_epub(
+                root / "precision.epub",
+                """
+                <p class="LongT">An Act relating to corporate administration and ballots</p>
+                <p class="ActHead2">Part 1—Preliminary</p>
+                <p class="ActHead5"><span class="CharSectno">4</span> Definitions</p>
+                <p class="subsection">In this Act:</p>
+                <p class="Definition"><span class="CharBoldItalic">property</span> means any legal or equitable estate or interest.</p>
+                <p class="Definition"><span class="CharBoldItalic">well</span> means a borehole drilled for petroleum.</p>
+                <p class="Definition"><span class="CharBoldItalic">warehouse</span> means a building licensed for storage.</p>
+                <p class="Definition"><span class="CharBoldItalic">ballot</span> means a vote of members.</p>
+                <p class="Definition"><span class="CharBoldItalic">service</span> means an activity performed for reward.</p>
+                <p class="Definition"><span class="CharBoldItalic">State</span> means a State of the Commonwealth.</p>
+                <p class="Definition"><span class="CharBoldItalic">State branch</span> means an office organized on the basis of a State.</p>
+                <p class="Definition"><span class="CharBoldItalic">receiver</span> in Part 5.2 (receivers, and other controllers, of property)—has a meaning affected by section 416 [Part 5.7B — Recovering property or compensation].</p>
+                <p class="Definition"><span class="CharBoldItalic">in force</span>, in relation to a well operations management plan: see section 73.</p>
+                <p class="Definition"><span class="CharBoldItalic">insolvent under administration</span> means a person any of whose property is controlled by a trustee.</p>
+                <p class="Definition"><span class="CharBoldItalic">contributory</span> means a person liable to contribute to the property of a company on winding up.</p>
+                <p class="Definition"><span class="CharBoldItalic">warehoused goods</span> means goods received into a warehouse for storage.</p>
+                <p class="Definition"><span class="CharBoldItalic">licensed operator</span> means the holder of a warehouse licence for a warehouse.</p>
+                <p class="Definition"><span class="CharBoldItalic">prepaid envelope</span> means an envelope referred to in the definition of postal ballot in section 6 of Schedule 1 to the Act.</p>
+                <p class="Definition"><span class="CharBoldItalic">dental offence</span> means providing a dental service (within the meaning of the Dental Benefits Act 2008) without registration.</p>
+                <p class="Definition"><span class="CharBoldItalic">branch notice</span> means a notice given to State branches each year.</p>
+                <p class="ActHead2">Part 2—Administration</p>
+                <p class="ActHead5"><span class="CharSectno">20</span> Definitions</p>
+                <p class="subsection">In this Part:</p>
+                <p class="Definition"><span class="CharBoldItalic">property</span>, of a company, includes retention of title property.</p>
+                <p class="Definition"><span class="CharBoldItalic">well</span> includes a suspended borehole.</p>
+                <p class="Definition"><span class="CharBoldItalic">ballot</span> means a secret vote conducted by an officer.</p>
+                <p class="Definition"><span class="CharBoldItalic">service</span> includes a clinical consultation.</p>
+                <p class="Definition"><span class="CharBoldItalic">State</span> includes the Northern Territory.</p>
+                <p class="ActHead5"><span class="CharSectno">21</span> Operations</p>
+                <p class="subsection">(1) A receiver and an insolvent under administration must notify each contributory when a plan is in force.</p>
+                <p class="subsection">(2) A prepaid envelope, a branch notice and any dental offence record must be kept.</p>
+                <p class="ActHead2">Part 3—Licences</p>
+                <p class="ActHead5"><span class="CharSectno">30</span> Definitions</p>
+                <p class="subsection">In this Part, in relation to a warehouse licence:</p>
+                <p class="Definition"><span class="CharBoldItalic">warehouse</span> means the premises covered by the licence.</p>
+                <p class="ActHead5"><span class="CharSectno">31</span> Duties</p>
+                <p class="subsection">(1) A licensed operator must account for all warehoused goods.</p>
+                """,
+            )
+            act = parse_compilation_archives("C2020A00204", "C2026C00204", "Precision Act 2020", [epub])
+            analysis = analyze_act_binding_hazards(act)
+            self.assertIsNotNone(analysis)
+            self.assertEqual(
+                [(f.scope, f.inherited_key, f.changed_key) for f in analysis.findings],
+                [
+                    ("/pt/2", "contributory", "property"),
+                    ("/pt/3", "licensed operator", "warehouse"),
+                ],
+            )
+
     def test_binding_hazard_detection_codegen_and_export(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -83,25 +83,25 @@ theorem natBlt_true_of_lt : {a b : Nat} → a < b → Nat.blt a b = true
   | 0, 0, h => False.elim (Nat.not_lt_zero 0 h)
   | 0, b + 1, _ => natBlt_zero_succ b
   | a + 1, 0, h => False.elim (Nat.not_lt_zero (a + 1) h)
-  | _ + 1, _ + 1, h => natBlt_true_of_lt (nat_lt_of_succ_lt_succ h)
+  | a + 1, b + 1, h => @natBlt_true_of_lt a b (nat_lt_of_succ_lt_succ h)
 
 theorem natBlt_false_of_lt : {a b : Nat} → a < b → Nat.blt b a = false
   | 0, 0, h => False.elim (Nat.not_lt_zero 0 h)
   | 0, _ + 1, _ => rfl
   | a + 1, 0, h => False.elim (Nat.not_lt_zero (a + 1) h)
-  | _ + 1, _ + 1, h => natBlt_false_of_lt (nat_lt_of_succ_lt_succ h)
+  | a + 1, b + 1, h => @natBlt_false_of_lt a b (nat_lt_of_succ_lt_succ h)
 
 theorem natBeq_false_of_lt : {a b : Nat} → a < b → Nat.beq a b = false
   | 0, 0, h => False.elim (Nat.not_lt_zero 0 h)
   | 0, _ + 1, _ => rfl
   | a + 1, 0, h => False.elim (Nat.not_lt_zero (a + 1) h)
-  | _ + 1, _ + 1, h => natBeq_false_of_lt (nat_lt_of_succ_lt_succ h)
+  | a + 1, b + 1, h => @natBeq_false_of_lt a b (nat_lt_of_succ_lt_succ h)
 
 theorem natBeq_false_of_gt : {a b : Nat} → a < b → Nat.beq b a = false
   | 0, 0, h => False.elim (Nat.not_lt_zero 0 h)
   | 0, _ + 1, _ => rfl
   | a + 1, 0, h => False.elim (Nat.not_lt_zero (a + 1) h)
-  | _ + 1, _ + 1, h => natBeq_false_of_gt (nat_lt_of_succ_lt_succ h)
+  | a + 1, b + 1, h => @natBeq_false_of_gt a b (nat_lt_of_succ_lt_succ h)
 
 theorem le_of_natBlt_false : {a b : Nat} → Nat.blt a b = false → b ≤ a
   | 0, 0, _ => Nat.le.refl
