@@ -14,6 +14,7 @@ data/snapshots/*/docs/
 data/snapshots/*/ast/
 AusLawGen.lean
 AusLaw/Acts/
+AusLaw/Hazards/
 AusLaw/Index/
 AusLaw/Proofs/
 .DS_Store

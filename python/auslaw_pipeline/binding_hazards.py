@@ -42,6 +42,57 @@ RE_QUALIFIER = re.compile(
     r"(?:,|\s+(?:means?|includes?|has|have|does|do|is|are)\b|:|—|\()",
     re.IGNORECASE,
 )
+RE_LEAD_CONTEXT = re.compile(
+    r"\b(?:when\s+used\s+)?(?:in\s+relation\s+to|in\s+respect\s+of)\s+"
+    r"([^:;.\n]{1,120}?)(?=\s*(?::|,\s*(?:unless|in|for|the\s+following)\b))",
+    re.IGNORECASE,
+)
+RE_BRACKET_SPAN = re.compile(r"\[[^\]]+\]")
+RE_SHORT_FOR = re.compile(r"\(\s*short\s+for\s+[^()]+\)", re.IGNORECASE)
+RE_UNIT_GLOSS = re.compile(
+    r"\b((?:chapters?|parts?|subparts?|divisions?|subdivisions?|schedules?|sections?|"
+    r"subsections?|paragraphs?|subparagraphs?|regulations?|subregulations?|rules?|subrules?|"
+    r"clauses?|subclauses?|items?)\s+[0-9IVXLCDMa-z][A-Za-z0-9.\-()]*"
+    r"(?:\s*(?:,|and|or|to)\s*\(?[0-9IVXLCDMa-z][A-Za-z0-9.\-()]*\)?)*)"
+    r"\s*\((?!(?:except|other\s+than|including|not\s+including|or|and|within\s+the\s+meaning)\b)"
+    r"[^()]{3,160}(?:\([^()]{1,40}\)[^()]{0,80})?\)",
+    re.IGNORECASE,
+)
+RE_SIGNPOST_BRANCH = re.compile(
+    r"\([a-z0-9]+\)\s+[^.;:()]{1,160}?(?::\s*see\b|"
+    r"—\s*(?:[A-Za-z0-9 _\-]+\s+)?has\s+(?:the|a)\s+meaning\b|"
+    r"\bhas\s+(?:the|a)\s+meaning\s+(?:given|affected)\s+by\b)[^.;]*[.;]?",
+    re.IGNORECASE,
+)
+RE_DEF_OF_REF = re.compile(
+    r"\bdefinitions?\s+of\s+[“\"']?[A-Za-z0-9][A-Za-z0-9 \-/']{0,60}?[”\"']?(?=\s+(?:in|under)\b|\))",
+    re.IGNORECASE,
+)
+RE_ALL_WTMO = re.compile(
+    r"(?:[:;]|(?:\([a-z0-9]+\)))\s*[^:;()]{1,320}?"
+    r"\(\s*all\s+within\s+the\s+meaning\s+(?:of|given\s+by)\s+"
+    r"(?!(?:this|these)\s+(?:act|regulations?|instrument|rules?|law|code|ordinance)\b)[^()]+\)",
+    re.IGNORECASE,
+)
+_WTMO_STOP = (
+    r"(?:a|an|the|any|another|each|every|some|no|such|that|this|these|those|"
+    r"is|are|was|were|be|been|being|has|have|had|means?|includes?|including|"
+    r"by|in|on|at|to|from|with|under|into|over|after|before|between|among|through|during|"
+    r"without|within|except|or|and|if|when|where|who|which)"
+)
+_WTMO_WORD = rf"(?!{_WTMO_STOP}\b)[A-Za-z0-9][A-Za-z0-9'\-/]*"
+RE_WTMO_NP = re.compile(
+    rf"\b({_WTMO_WORD}(?:\s+{_WTMO_WORD}){{0,4}}(?:\s+of\s+{_WTMO_WORD}(?:\s+{_WTMO_WORD}){{0,2}})?)"
+    r"(\s*,?\s*(?:\(\s*)?within\s+the\s+meaning\s+(?:of|given\s+by)\s+"
+    r"(?!(?:this|these)\s+(?:act|regulations?|instrument|rules?|law|code|ordinance)\b|"
+    r"that\s+expression\b))",
+    re.IGNORECASE,
+)
+RE_SUBSTANTIVE_VERB = re.compile(
+    r"\b(?:means?|includes?|do(?:es)?\s+not\s+include|"
+    r"(?:is|are)\s+(?:not\s+)?taken\s+(?:not\s+)?to|(?:is|are)\s+deemed\s+to)\b",
+    re.IGNORECASE,
+)
 LEAD_KIND: dict[str, str] = {
     "chapter": "ch",
     "part": "pt",
@@ -68,7 +119,12 @@ QUALIFIER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("import", re.compile(r"\bha(?:s|ve) the same meaning as\b", re.IGNORECASE)),
     (
         "signpost",
-        re.compile(r":\s*see\b|\bha(?:s|ve) the meaning\b|\bis defined in\b", re.IGNORECASE),
+        re.compile(
+            r":\s*see\b|\bha(?:s|ve)\s+the\s+meaning\b|"
+            r"\b(?:ha(?:s|ve)\s+)?a\s+meaning\s+(?:\([^()]{1,80}\)\s*)?affected\s+by\b|"
+            r"\bis\s+defined\s+in\b",
+            re.IGNORECASE,
+        ),
     ),
     (
         "deemsNeg",
@@ -118,7 +174,7 @@ LOCATING_QUALIFIERS = frozenset(
         "clause",
     }
 )
-MAX_NGRAM = 6
+MAX_NGRAM = 10
 MAX_SCOPE_TOKENS = 400_000
 ASTERISK_MODE_MIN = 50
 NAME_RUN_MIN_CAPS = 4
@@ -136,6 +192,7 @@ class ScopedClause:
     refs: frozenset[str]
     contexts: dict[str, str]
     body: str
+    body_words: frozenset[str]
     path: str
     located: bool
     context: tuple[tuple[str, ...], ...]
@@ -202,14 +259,38 @@ def _window(low: list[str], pos: int, width: int) -> str:
     return " ".join(low[max(0, pos - width) : pos + width])
 
 
+def _word_variants(word: str) -> list[str]:
+    base = word[:-2] if word.endswith("'s") and len(word) > 3 else word
+    forms = [word, base, base + "'s"]
+    if base.endswith("ies") and len(base) > 4:
+        stem = base[:-3] + "y"
+        forms.extend([stem, stem + "'s"])
+    elif base.endswith(("ches", "shes", "xes", "zes", "sses")) and len(base) > 4:
+        stem = base[:-2]
+        forms.extend([stem, stem + "'s"])
+    elif base.endswith("s") and not base.endswith("ss") and len(base) > 3:
+        stem = base[:-1]
+        forms.extend([stem, stem + "'s"])
+    if base.endswith("y") and len(base) > 2 and base[-2] not in "aeiou":
+        forms.append(base[:-1] + "ies")
+    elif base.endswith(("ch", "sh", "x", "z", "ss")) and len(base) > 2:
+        forms.append(base + "es")
+    elif not base.endswith("s") and len(base) > 2:
+        forms.append(base + "s")
+    return list(dict.fromkeys(forms))
+
+
 def _variants(toks: list[str]) -> list[str]:
-    out = [" ".join(toks)]
-    last = toks[-1]
-    if last.endswith("s") and len(last) > 3:
-        out.append(" ".join(toks[:-1] + [last[:-1]]))
-    elif len(last) > 2:
-        out.append(" ".join(toks[:-1] + [last + "s"]))
-    return out
+    out: list[str] = []
+    for last_v in _word_variants(toks[-1]):
+        out.append(" ".join(toks[:-1] + [last_v]))
+    for idx in range(1, len(toks)):
+        if toks[idx] in ("of", "in", "for", "to", "on", "under"):
+            for head_v in _word_variants(toks[idx - 1]):
+                if not head_v.endswith("'s"):
+                    out.append(" ".join(toks[: idx - 1] + [head_v] + toks[idx:]))
+            break
+    return list(dict.fromkeys(out))
 
 
 def scope_parent(scope: str) -> str | None:
@@ -268,6 +349,16 @@ def _classify_qualifier(text: str, term: str) -> str:
     return best[0] if best else "other"
 
 
+def _parse_context_groups(raw_ctx: str) -> tuple[tuple[str, ...], ...]:
+    groups: list[list[str]] = [[]]
+    for tok in _tokens(raw_ctx):
+        if tok == "or":
+            groups.append([])
+        elif tok not in QUALIFIER_STOPWORDS and tok != "and":
+            groups[-1].append(tok)
+    return tuple(tuple(dict.fromkeys(g)) for g in groups if g)
+
+
 def _context_alternatives(text: str, term: str) -> tuple[tuple[str, ...], ...]:
     body = _clean(text)
     head = _clean(term)
@@ -276,28 +367,41 @@ def _context_alternatives(text: str, term: str) -> tuple[tuple[str, ...], ...]:
     m = RE_QUALIFIER.match(body[len(head) :])
     if not m:
         return ()
-    groups: list[list[str]] = [[]]
-    for tok in _tokens(m.group(1)):
-        if tok == "or":
-            groups.append([])
-        elif tok not in QUALIFIER_STOPWORDS and tok != "and":
-            groups[-1].append(tok)
-    return tuple(tuple(dict.fromkeys(g)) for g in groups if g)
+    return _parse_context_groups(m.group(1))
 
 
-def _context_qualifier(text: str, term: str) -> str | None:
-    groups = _context_alternatives(text, term)
-    return groups[0][0] if groups else None
+def _lead_context(lead: str) -> tuple[tuple[str, ...], ...]:
+    m = RE_LEAD_CONTEXT.search(_clean(lead)[:220])
+    return _parse_context_groups(m.group(1)) if m else ()
 
 
-def _has_word(tok: str, words: set[str]) -> bool:
-    forms = {tok, tok + "s", tok + "'s"}
-    if tok.endswith("s") and len(tok) > 3:
-        forms.add(tok[:-1])
-    return bool(forms & words)
+def _is_located(context: tuple[tuple[str, ...], ...]) -> bool:
+    return (
+        bool(context)
+        and context[0][0] in LOCATING_QUALIFIERS
+        and all(
+            t in LOCATING_QUALIFIERS or t == "to" or len(t) <= 2 or t[0].isdigit()
+            for t in context[0]
+        )
+    )
 
 
-def _shows_context(context: tuple[tuple[str, ...], ...], words: set[str]) -> bool:
+def _first_qualifier_token(
+    groups: tuple[tuple[str, ...], ...], own_tokens: set[str]
+) -> str | None:
+    if not groups:
+        return None
+    for tok in groups[0]:
+        if tok not in own_tokens:
+            return tok
+    return groups[0][0]
+
+
+def _has_word(tok: str, words: set[str] | frozenset[str]) -> bool:
+    return bool(set(_word_variants(tok)) & words)
+
+
+def _shows_context(context: tuple[tuple[str, ...], ...], words: set[str] | frozenset[str]) -> bool:
     return not context or any(all(_has_word(tok, words) for tok in group) for group in context)
 
 
@@ -325,13 +429,17 @@ def _definition_root(path: str) -> str | None:
 
 
 class _TermIndex:
-    def __init__(self, definitions: list[DefinitionEntry]) -> None:
+    def __init__(
+        self,
+        definitions: list[DefinitionEntry],
+        contexts: dict[int, tuple[tuple[str, ...], ...]] | None = None,
+    ) -> None:
         self.key_of: dict[str, str] = {}
         self.variant_to_key: dict[str, str] = {}
         self.lowercase_only: dict[str, bool] = {}
         qualifier_tokens: dict[str, set[str]] = defaultdict(set)
         unqualified: set[str] = set()
-        for d in definitions:
+        for idx, d in enumerate(definitions):
             toks = _tokens(d.normalized_term)
             if not toks or sum(len(t) for t in toks) < 3 or len(toks) > MAX_NGRAM:
                 continue
@@ -340,7 +448,8 @@ class _TermIndex:
             for v in _variants(toks):
                 self.variant_to_key.setdefault(v, key)
             self.lowercase_only[key] = self.lowercase_only.get(key, True) and d.term == d.term.lower()
-            q = _context_qualifier(d.text, d.term)
+            ctx = contexts[idx] if contexts is not None and idx in contexts else _context_alternatives(d.text, d.term)
+            q = _first_qualifier_token(ctx, set(toks))
             if q is None:
                 unqualified.add(key)
             else:
@@ -352,6 +461,31 @@ class _TermIndex:
             k: v for k, v in qualifier_tokens.items() if k not in unqualified
         }
 
+    def _select_spans(self, low: list[str], start: int) -> list[tuple[int, int, str]]:
+        n = len(low)
+        candidates: list[tuple[int, int, int, str]] = []
+        for i in range(start, n):
+            for size in range(min(MAX_NGRAM, n - i), 0, -1):
+                key = self.variant_to_key.get(" ".join(low[i : i + size]))
+                if key is not None:
+                    candidates.append((-size, i, i + size, key))
+        if not candidates:
+            return []
+        candidates.sort()
+        occupied = [False] * n
+        chosen: list[tuple[int, int, str]] = []
+        for _, i, j, key in candidates:
+            if any(occupied[i:j]):
+                continue
+            for pos in range(i, j):
+                occupied[pos] = True
+            chosen.append((i, j, key))
+        chosen.sort()
+        return chosen
+
+    def present_keys(self, low: list[str], start: int) -> set[str]:
+        return {key for _, _, key in self._select_spans(low, start)}
+
     def hits(
         self,
         low: list[str],
@@ -360,33 +494,22 @@ class _TermIndex:
         head: set[str],
     ) -> dict[str, list[int]]:
         found: dict[str, list[int]] = defaultdict(list)
-        i = start
         n = len(low)
-        while i < n:
-            hit = 0
-            for size in range(min(MAX_NGRAM, n - i), 0, -1):
-                key = self.variant_to_key.get(" ".join(low[i : i + size]))
-                if key is None:
-                    continue
-                hit = size
-                j = i + size
-                has_cap = any(cap[i:j])
-                need = self.required_qualifier.get(key)
-                if has_cap and self.lowercase_only.get(key):
-                    pass
-                elif has_cap and (
-                    (i > 0 and cap[i - 1])
-                    or (j < n and cap[j])
-                    or (j + 1 < n and low[j] == "of" and cap[j + 1])
-                    or (i > 1 and low[i - 1] == "of" and cap[i - 2])
-                ):
-                    pass
-                elif need and not (need & head) and not (need & set(low[max(0, i - WINDOW) : j + WINDOW])):
-                    pass
-                else:
-                    found[key].append(i)
-                break
-            i += hit or 1
+        for i, j, key in self._select_spans(low, start):
+            has_cap = any(cap[i:j])
+            need = self.required_qualifier.get(key)
+            if has_cap and self.lowercase_only.get(key):
+                continue
+            if has_cap and (
+                (i > 0 and cap[i - 1])
+                or (j < n and cap[j])
+                or (j + 1 < n and low[j] == "of" and cap[j + 1])
+                or (i > 1 and low[i - 1] == "of" and cap[i - 2])
+            ):
+                continue
+            if need and not (need & head) and not (need & set(low[max(0, i - WINDOW) : j + WINDOW])):
+                continue
+            found[key].append(i)
         return found
 
 
@@ -428,7 +551,18 @@ def _clean_body(texts: list[str], key: str, index: _TermIndex) -> str:
         if other is not None and other != key:
             body = body[: m.start() + 1]
             break
-    return body
+    body = RE_BRACKET_SPAN.sub(" ", body)
+    return re.sub(r" {2,}", " ", body).strip()
+
+
+def _strip_ref_spans(body: str) -> str:
+    text = RE_SHORT_FOR.sub(" ", body)
+    text = RE_UNIT_GLOSS.sub(r"\1", text)
+    text = RE_SIGNPOST_BRANCH.sub(" ", text)
+    text = RE_ALL_WTMO.sub(" ", text)
+    text = RE_DEF_OF_REF.sub(" ", text)
+    text = RE_WTMO_NP.sub(r" \2", text)
+    return text
 
 
 def _is_unit(path: str) -> bool:
@@ -476,7 +610,9 @@ def _own_subunit(path: str) -> tuple[str, ...]:
     return ()
 
 
-def _definition_scope(act: ParsedAct, d: DefinitionEntry) -> tuple[str, tuple[str, ...]] | None:
+def _definition_scope(
+    act: ParsedAct, d: DefinitionEntry
+) -> tuple[str, tuple[str, ...], tuple[tuple[str, ...], ...]] | None:
     parent_path = d.source_path.rsplit("/def/", 1)[0] if "/def/" in d.source_path else d.source_path
     pnode = act.provisions.get(parent_path)
     unit = _unit_of(d.source_path)
@@ -484,56 +620,81 @@ def _definition_scope(act: ParsedAct, d: DefinitionEntry) -> tuple[str, tuple[st
     container = (pnode.container_path if pnode else None) or (unode.container_path if unode else "/")
     lead = (pnode.text if pnode else "") or (unode.text if unode else "")
     noun, found, limits = _lead_match(lead, False)
+    lead_ctx = _lead_context(lead) if found else ()
     if not found:
         noun, found, limits = _lead_match(d.text, True)
     if not found:
-        return None if _is_unit(unit) else (d.scope_path, ())
+        return None if _is_unit(unit) else (d.scope_path, (), ())
     if noun is None:
-        return f"{container}|{unit}", tuple(f"{unit}/{limit}" for limit in limits)
+        return f"{container}|{unit}", tuple(f"{unit}/{limit}" for limit in limits), lead_ctx
     lead_kind = LEAD_KIND.get(noun)
     if lead_kind == "unit":
         within = _own_subunit(d.source_path) if noun in SUBUNIT_NOUNS else ()
-        return f"{container}|{unit}", within
+        return f"{container}|{unit}", within, lead_ctx
     if lead_kind == "subpart":
         parts = container.strip("/").split("/")
-        return (container, ()) if len(parts) >= 2 and parts[-2] in BELOW_SUBPART else None
+        return (container, (), lead_ctx) if len(parts) >= 2 and parts[-2] in BELOW_SUBPART else None
     if lead_kind is None or lead_kind == "sch":
-        return d.scope_path, ()
-    return _container_prefix(container, lead_kind) or d.scope_path, ()
+        return d.scope_path, (), lead_ctx
+    return _container_prefix(container, lead_kind) or d.scope_path, (), lead_ctx
 
 
 def extract_scoped_clauses(act: ParsedAct) -> tuple[_TermIndex, dict[tuple[str, str], list[ScopedClause]]]:
-    index = _TermIndex(act.definitions)
+    placed_by_idx: dict[int, tuple[str, tuple[str, ...], tuple[tuple[str, ...], ...]]] = {}
+    ctx_by_idx: dict[int, tuple[tuple[str, ...], ...]] = {}
+    for idx, d in enumerate(act.definitions):
+        placed = _definition_scope(act, d)
+        def_ctx = _context_alternatives(d.text, d.term)
+        if placed is not None:
+            placed_by_idx[idx] = placed
+            ctx_by_idx[idx] = def_ctx or placed[2]
+        else:
+            ctx_by_idx[idx] = def_ctx
+
+    index = _TermIndex(act.definitions, ctx_by_idx)
     bodies = _definition_bodies(act)
     starred = _starred_refs(act, index)
     asterisk_mode = len(act.asterisked_usages) >= ASTERISK_MODE_MIN
     clauses: dict[tuple[str, str], list[ScopedClause]] = defaultdict(list)
-    for d in act.definitions:
+    for idx, d in enumerate(act.definitions):
         key = index.key_of.get(d.normalized_term)
-        if key is None:
+        placed = placed_by_idx.get(idx)
+        if key is None or placed is None:
             continue
         qualifier = "signpost" if d.is_signpost else _classify_qualifier(d.text, d.term)
         body = _clean_body(bodies.get(d.source_path, [d.text]), key, index)
-        low, cap = _case_tokens(body)
+        clean_term = _clean(d.term)
+        if body.lower().startswith(clean_term.lower()):
+            ref_body = body[: len(clean_term)] + " " + _strip_ref_spans(body[len(clean_term) :])
+        else:
+            ref_body = _strip_ref_spans(body)
+        low, cap = _case_tokens(ref_body)
         own = _tokens(d.normalized_term)
         skip = len(own) if low[: len(own)] == own else 0
-        hits = index.hits(low, cap, skip, set(low[: skip + 20]))
-        run_end = _name_run_end(low, cap, skip)
-        if run_end:
-            hits = {z: [p for p in ps if p >= run_end] for z, ps in hits.items()}
-            hits = {z: ps for z, ps in hits.items() if ps}
-        hits.pop(key, None)
-        if asterisk_mode:
-            refs = {
-                z for z in starred.get(d.source_path, ()) if z in index.variant_to_key and z != key
-            }
+        pure_redirect = qualifier in ("signpost", "import") and not RE_SUBSTANTIVE_VERB.search(
+            ref_body[len(clean_term) :] if ref_body.lower().startswith(clean_term.lower()) else ref_body
+        )
+        if pure_redirect:
+            hits: dict[str, list[int]] = {}
+            refs: set[str] = set()
         else:
-            refs = set(hits)
-        placed = _definition_scope(act, d)
-        if placed is None:
-            continue
-        scope, within = placed
-        context = _context_alternatives(d.text, d.term)
+            hits = index.hits(low, cap, skip, set(low[: skip + 20]))
+            run_end = _name_run_end(low, cap, skip)
+            if run_end:
+                hits = {z: [p for p in ps if p >= run_end] for z, ps in hits.items()}
+                hits = {z: ps for z, ps in hits.items() if ps}
+            hits.pop(key, None)
+            if asterisk_mode:
+                present = index.present_keys(low, skip)
+                refs = {
+                    z
+                    for z in starred.get(d.source_path, ())
+                    if z in index.variant_to_key and z != key and z in present
+                }
+            else:
+                refs = set(hits)
+        scope, within, _ = placed
+        context = ctx_by_idx[idx]
         clauses[(scope, key)].append(
             ScopedClause(
                 term=d.term,
@@ -541,8 +702,9 @@ def extract_scoped_clauses(act: ParsedAct) -> tuple[_TermIndex, dict[tuple[str, 
                 refs=frozenset(refs),
                 contexts={z: _window(low, ps[0], WINDOW) for z, ps in hits.items()},
                 body=body[:BODY_TEXT_LIMIT],
+                body_words=frozenset(low),
                 path=d.source_path,
-                located=bool(context) and context[0][0] in LOCATING_QUALIFIERS,
+                located=_is_located(context),
                 context=context,
                 within=within,
             )
@@ -648,7 +810,8 @@ class _ScopeUsage:
             if path in self._lead_paths and _is_lead_in(node.text):
                 continue
             note = RE_NOTE_INLINE.search(node.text)
-            low, cap = _case_tokens(node.text[: note.start()] if note else node.text)
+            raw_text = node.text[: note.start()] if note else node.text
+            low, cap = _case_tokens(RE_BRACKET_SPAN.sub(" ", raw_text))
             total += len(low)
             if total > MAX_SCOPE_TOKENS:
                 self._cache[scope] = None
@@ -699,6 +862,9 @@ def analyze_act_binding_hazards(act: ParsedAct) -> ActBindingHazards | None:
         ancestors = scope_path_up(scope)[1:]
         seen: set[tuple[str, str]] = set()
         for z in sorted(terms_at[scope]):
+            z_group = clauses[(scope, z)]
+            z_contexts = [c.context for c in z_group if not c.located]
+            require_z_ctx = len(z_contexts) == len(z_group) and all(z_contexts)
             for ancestor in ancestors:
                 for x in sorted(users.get((ancestor, z), ())):
                     if x == z or (x, z) in seen:
@@ -706,7 +872,16 @@ def analyze_act_binding_hazards(act: ParsedAct) -> ActBindingHazards | None:
                     if not _inherits_from(clauses, scope, x, ancestor):
                         continue
                     candidates = sorted(
-                        (c for c in clauses[(ancestor, x)] if z in c.refs and not c.located),
+                        (
+                            c
+                            for c in clauses[(ancestor, x)]
+                            if z in c.refs
+                            and not c.located
+                            and (
+                                not require_z_ctx
+                                or any(_shows_context(z_ctx, c.body_words) for z_ctx in z_contexts)
+                            )
+                        ),
                         key=lambda c: len(c.context),
                     )
                     if not candidates:

@@ -134,7 +134,7 @@ def cmd_export(args: argparse.Namespace) -> int:
     state = json.loads((snap_dir / "pipeline_state.json").read_text(encoding="utf-8"))
     proved_cands = [FaultRecord(**r) for r in state["proved_candidates"]]
     mech_faults = [FaultRecord(**r) for r in state["mechanical_faults"]]
-    hazard_cands = [HazardRecord(**r) for r in state["hazard_candidates"]]
+    hazard_cands = [HazardRecord(**r) for r in state.get("hazard_candidates", ())]
     verified_json = Path(args.verified_theorems).resolve()
 
     summary = export_verified_results(
