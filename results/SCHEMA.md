@@ -85,7 +85,7 @@ No row may be written unless its `lean_theorem` compiled in `AusLawGen` and pass
 | `changed_definition_text` | `string` | Its text (up to 700 chars). |
 | `usage_path` | `string` | A provision in `scope_path` that uses `inherited_term`. |
 | `usage_citation` | `string` | Human-readable citation of that provision. |
-| `usage_text` | `string` | Lower-cased words around the first use. |
+| `usage_text` | `string` | Lower-cased words around the first use that meets the hazard conditions. |
 | `evidence` | `string` | One-sentence statement of the hazard. |
 | `lean_theorem` | `string` | Fully qualified Lean 4 theorem name, axiom-audited. |
 

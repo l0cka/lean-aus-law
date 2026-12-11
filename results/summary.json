@@ -11,9 +11,9 @@
   },
   "verification": {
     "lean_audit_module": "AusLawGen",
-    "zero_axiom_theorems_total": 14922,
+    "zero_axiom_theorems_total": 14886,
     "proved_fault_theorems": 12654,
-    "hazard_theorems": 893,
+    "hazard_theorems": 859,
     "axioms_permitted": []
   },
   "totals": {
@@ -288,28 +288,28 @@
     }
   ],
   "hazards": {
-    "total": 893,
-    "instruments_affected": 126,
+    "total": 859,
+    "instruments_affected": 125,
     "by_context": {
-      "operative": 872,
-      "transitional": 21
+      "operative": 841,
+      "transitional": 18
     },
     "by_changed_qualifier": {
       "excludes": 82,
-      "import": 40,
-      "includes": 332,
-      "means": 369,
+      "import": 35,
+      "includes": 310,
+      "means": 364,
       "other": 34,
-      "signpost": 36
+      "signpost": 34
     },
     "top_acts": [
       {
         "act": "Corporations Act 2001 (C2004A00818)",
-        "count": 107
+        "count": 96
       },
       {
         "act": "Civil Aviation Safety Regulations 1998 (F1998B00220)",
-        "count": 62
+        "count": 60
       },
       {
         "act": "Income Tax Assessment Act 1936 (C1936A00027)",
@@ -321,10 +321,6 @@
       },
       {
         "act": "Family Law Act 1975 (C2004A00275)",
-        "count": 38
-      },
-      {
-        "act": "Competition and Consumer Act 2010 (C2004A00109)",
         "count": 37
       },
       {
@@ -338,6 +334,10 @@
       {
         "act": "Copyright Act 1968 (C1968A00063)",
         "count": 35
+      },
+      {
+        "act": "Competition and Consumer Act 2010 (C2004A00109)",
+        "count": 34
       },
       {
         "act": "Offshore Petroleum and Greenhouse Gas Storage Act 2006 (C2006A00014)",
@@ -368,24 +368,12 @@
         "count": 13
       },
       {
-        "act": "Australian Securities and Investments Commission Act 2001 (C2004A00819)",
-        "count": 13
-      },
-      {
         "act": "Superannuation Industry (Supervision) Act 1993 (C2004A04633)",
         "count": 13
       },
       {
-        "act": "Family Law (Superannuation) (Methods and Factors for Valuing Particular Superannuation Interests) Approval 2025 (F2025L00281)",
+        "act": "Australian Securities and Investments Commission Act 2001 (C2004A00819)",
         "count": 12
-      },
-      {
-        "act": "Social Security Act 1991 (C2004A04121)",
-        "count": 11
-      },
-      {
-        "act": "Criminal Code Act 1995 (C2004A04868)",
-        "count": 11
       },
       {
         "act": "Defence Forces Retirement Benefits Act 1948 (C1948A00031)",
@@ -396,11 +384,23 @@
         "count": 9
       },
       {
-        "act": "National Health Act 1953 (C1953A00095)",
+        "act": "Criminal Code Act 1995 (C2004A04868)",
+        "count": 9
+      },
+      {
+        "act": "Family Law (Superannuation) (Methods and Factors for Valuing Particular Superannuation Interests) Approval 2025 (F2025L00281)",
+        "count": 9
+      },
+      {
+        "act": "Social Security Act 1991 (C2004A04121)",
         "count": 8
       },
       {
         "act": "Seafarers Rehabilitation and Compensation Act 1992 (C2004A04525)",
+        "count": 8
+      },
+      {
+        "act": "Local Government (Financial Assistance) Act 1995 (C2004A04936)",
         "count": 8
       }
     ]

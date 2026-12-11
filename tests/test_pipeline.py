@@ -755,6 +755,59 @@ class AusLawPipelineTests(unittest.TestCase):
             )
             self.assertNotIn("rate", {key for _, key in analysis.entries})
 
+    def test_binding_hazard_context_and_subsection_limits(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epub = _build_synthetic_epub(
+                root / "limits.epub",
+                """
+                <p class="LongT">An Act relating to depots</p>
+                <p class="ActHead2">Part 1—Preliminary</p>
+                <p class="ActHead5"><span class="CharSectno">4</span> Definitions</p>
+                <p class="subsection">In this Act:</p>
+                <p class="Definition"><span class="CharBoldItalic">employee</span> means a person engaged under a contract of service.</p>
+                <p class="Definition"><span class="CharBoldItalic">depot</span> means a building used for storage.</p>
+                <p class="Definition"><span class="CharBoldItalic">steward</span> means a person who serves meals.</p>
+                <p class="Definition"><span class="CharBoldItalic">master</span> means a person in charge.</p>
+                <p class="Definition"><span class="CharBoldItalic">warden</span> means a person who guards a depot.</p>
+                <p class="Definition"><span class="CharBoldItalic">clerk</span> means a person who keeps the records of a depot.</p>
+                <p class="ActHead5"><span class="CharSectno">5</span> Further definitions</p>
+                <p class="subsection">In this Act:</p>
+                <p class="Definition"><span class="CharBoldItalic">steward</span>, in relation to a vessel, means an employee who serves on board.</p>
+                <p class="Definition"><span class="CharBoldItalic">master</span>, in relation to a vessel, means an employee in command.</p>
+                <p class="ActHead2">Part 3—Labour hire</p>
+                <p class="ActHead5"><span class="CharSectno">30</span> Definitions</p>
+                <p class="subsection">In this Part:</p>
+                <p class="Definition"><span class="CharBoldItalic">employee</span> includes a person supplied by a labour hire agency.</p>
+                <p class="ActHead5"><span class="CharSectno">31</span> Duties</p>
+                <p class="subsection">(1) A master and a steward must attend each wharf.</p>
+                <p class="subsection">(2) The master of a vessel must keep a log.</p>
+                <p class="ActHead5"><span class="CharSectno">32</span> Yards</p>
+                <p class="subsection">(1) A clerk must file returns.</p>
+                <p class="subsection">(2) A warden must lock up at night.</p>
+                <p class="subsection">(3) In subsection (2):</p>
+                <p class="Definition"><span class="CharBoldItalic">depot</span> includes a yard.</p>
+                <p class="ActHead5"><span class="CharSectno">33</span> Levy</p>
+                <p class="subsection">(1) For a levy payable in the Scheme set out in the table, the amount is worked out using the formula: where:</p>
+                <p class="Definition"><span class="CharBoldItalic">base</span> means the pay of an employee.</p>
+                <p class="subsection">(2) The base must be published.</p>
+                """,
+            )
+            act = parse_compilation_archives("C2020A00203", "C2026C00203", "Depot Act 2020", [epub])
+            analysis = analyze_act_binding_hazards(act)
+            self.assertIsNotNone(analysis)
+            self.assertEqual(
+                [
+                    (f.scope, f.inherited_key, f.changed_key, f.inherited_path, f.usage_path)
+                    for f in analysis.findings
+                ],
+                [
+                    ("/pt/3", "master", "employee", "/s/5/def/master", "/s/31/ss/2"),
+                    ("/pt/3|/s/32", "warden", "depot", "/s/4/def/warden", "/s/32/ss/2"),
+                ],
+            )
+            self.assertNotIn("base", {key for _, key in analysis.entries})
+
     def test_binding_hazard_detection_codegen_and_export(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

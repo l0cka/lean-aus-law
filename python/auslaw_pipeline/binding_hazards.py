@@ -13,7 +13,7 @@ from auslaw_pipeline.models import DefinitionEntry, ParsedAct, ProvisionStatus
 RE_TOKEN = re.compile(r"[a-z0-9]+(?:['\-/][a-z0-9]+)*")
 RE_CASE_TOKEN = re.compile(r"[A-Za-z0-9]+(?:['\-/][A-Za-z0-9]+)*")
 RE_LEAD = re.compile(
-    r"\b(?:in|for the purposes of)\s+(?:this|the|these)\s+"
+    r"\b(?:in|for the purposes of)\s+(?:this|these)\s+"
     r"(act|chapter|part|subpart|division|subdivision|section|subsection|schedule|clause|subclause|"
     r"regulations|regulation|subregulation|rules|rule|subrule|instrument|code|item|"
     r"determination|order|law|ordinance|principles|standard|plan|scheme)\b",
@@ -23,6 +23,12 @@ RE_LEAD_SUB = re.compile(
     r"\bin\s+(?:subsections?|subclauses?|paragraphs?|subregulations?|subrules?|sections?)\s+\(?[0-9]",
     re.IGNORECASE,
 )
+RE_LEAD_LIMIT = re.compile(
+    r"\bin\s+(subsections?|subclauses?|subregulations?|subrules?)\s+"
+    r"((?:\(\w+\)(?:\s*(?:,|and|or)\s*)*)+)(\s+to\s+\()?",
+    re.IGNORECASE,
+)
+RE_BRACKET_LABEL = re.compile(r"\((\w+)\)")
 RE_LABEL = re.compile(r"\s*(?:\(\w+\)\s*)?")
 RE_NOTE_START = re.compile(r"^\s*(?:Notes?|Examples?)(?:\s+\d+[A-Z]?)?\s*:")
 RE_NOTE_INLINE = re.compile(r"\s(?:Notes?|Examples?)(?:\s+\d+[A-Z]?)?:\s")
@@ -55,6 +61,8 @@ LEAD_KIND: dict[str, str] = {
 }
 UNIT_KEEP = frozenset({"sch", "s", "cl", "it", "ch", "pt", "div", "sdiv"})
 UNIT_KINDS = frozenset({"s", "cl", "it"})
+SUBUNIT_KINDS = frozenset({"ss", "scl"})
+SUBUNIT_NOUNS = frozenset({"subsection", "subclause", "subregulation", "subrule"})
 BELOW_SUBPART = frozenset({"div", "sdiv"})
 QUALIFIER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("import", re.compile(r"\bha(?:s|ve) the same meaning as\b", re.IGNORECASE)),
@@ -130,6 +138,8 @@ class ScopedClause:
     body: str
     path: str
     located: bool
+    context: tuple[tuple[str, ...], ...]
+    within: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,18 +268,37 @@ def _classify_qualifier(text: str, term: str) -> str:
     return best[0] if best else "other"
 
 
-def _context_qualifier(text: str, term: str) -> str | None:
+def _context_alternatives(text: str, term: str) -> tuple[tuple[str, ...], ...]:
     body = _clean(text)
     head = _clean(term)
     if not body.lower().startswith(head.lower()):
-        return None
+        return ()
     m = RE_QUALIFIER.match(body[len(head) :])
     if not m:
-        return None
+        return ()
+    groups: list[list[str]] = [[]]
     for tok in _tokens(m.group(1)):
-        if tok not in QUALIFIER_STOPWORDS:
-            return tok
-    return None
+        if tok == "or":
+            groups.append([])
+        elif tok not in QUALIFIER_STOPWORDS and tok != "and":
+            groups[-1].append(tok)
+    return tuple(tuple(dict.fromkeys(g)) for g in groups if g)
+
+
+def _context_qualifier(text: str, term: str) -> str | None:
+    groups = _context_alternatives(text, term)
+    return groups[0][0] if groups else None
+
+
+def _has_word(tok: str, words: set[str]) -> bool:
+    forms = {tok, tok + "s", tok + "'s"}
+    if tok.endswith("s") and len(tok) > 3:
+        forms.add(tok[:-1])
+    return bool(forms & words)
+
+
+def _shows_context(context: tuple[tuple[str, ...], ...], words: set[str]) -> bool:
+    return not context or any(all(_has_word(tok, words) for tok in group) for group in context)
 
 
 def _name_run_end(low: list[str], cap: list[bool], start: int) -> int:
@@ -318,6 +347,7 @@ class _TermIndex:
                 qualifier_tokens[key].add(q)
         for key in set(self.key_of.values()):
             self.variant_to_key[key] = key
+        self.general: frozenset[str] = frozenset(unqualified)
         self.required_qualifier: dict[str, set[str]] = {
             k: v for k, v in qualifier_tokens.items() if k not in unqualified
         }
@@ -406,47 +436,70 @@ def _is_unit(path: str) -> bool:
     return any(parts[idx] in UNIT_KINDS for idx in range(0, len(parts) - 1, 2))
 
 
-def _lead_match(text: str, anchored: bool) -> tuple[str | None, bool]:
+def _lead_match(text: str, anchored: bool) -> tuple[str | None, bool, tuple[str, ...]]:
     if anchored:
         start = RE_LABEL.match(text).end()
         m = RE_LEAD.match(text, start)
         sub = RE_LEAD_SUB.match(text, start)
+        limit = RE_LEAD_LIMIT.match(text, start)
     else:
         head = text[:160]
         m = RE_LEAD.search(head)
         sub = RE_LEAD_SUB.search(head)
+        limit = RE_LEAD_LIMIT.search(head)
     if m:
-        return m.group(1).lower(), True
-    return None, bool(sub)
+        return m.group(1).lower(), True, ()
+    if not sub:
+        return None, False, ()
+    if not limit or limit.group(3):
+        return None, True, ()
+    labels = RE_BRACKET_LABEL.findall(limit.group(2))
+    return None, True, tuple(f"{kind}/{label}" for label in labels for kind in sorted(SUBUNIT_KINDS))
 
 
 def _is_lead_in(text: str) -> bool:
     return _lead_match(text, True)[1]
 
 
-def _definition_scope(act: ParsedAct, d: DefinitionEntry) -> str | None:
+def _context_group(path: str) -> str:
+    sub = _own_subunit(path)
+    return sub[0] if sub else _unit_of(path)
+
+
+def _own_subunit(path: str) -> tuple[str, ...]:
+    parts = path.strip("/").split("/")
+    for idx in range(0, len(parts) - 1, 2):
+        if parts[idx] in SUBUNIT_KINDS:
+            return ("/" + "/".join(parts[: idx + 2]),)
+        if parts[idx] == "def":
+            break
+    return ()
+
+
+def _definition_scope(act: ParsedAct, d: DefinitionEntry) -> tuple[str, tuple[str, ...]] | None:
     parent_path = d.source_path.rsplit("/def/", 1)[0] if "/def/" in d.source_path else d.source_path
     pnode = act.provisions.get(parent_path)
     unit = _unit_of(d.source_path)
     unode = act.provisions.get(unit)
     container = (pnode.container_path if pnode else None) or (unode.container_path if unode else "/")
     lead = (pnode.text if pnode else "") or (unode.text if unode else "")
-    noun, found = _lead_match(lead, False)
+    noun, found, limits = _lead_match(lead, False)
     if not found:
-        noun, found = _lead_match(d.text, True)
+        noun, found, limits = _lead_match(d.text, True)
     if not found:
-        return None if _is_unit(unit) else d.scope_path
+        return None if _is_unit(unit) else (d.scope_path, ())
     if noun is None:
-        return f"{container}|{unit}"
+        return f"{container}|{unit}", tuple(f"{unit}/{limit}" for limit in limits)
     lead_kind = LEAD_KIND.get(noun)
     if lead_kind == "unit":
-        return f"{container}|{unit}"
+        within = _own_subunit(d.source_path) if noun in SUBUNIT_NOUNS else ()
+        return f"{container}|{unit}", within
     if lead_kind == "subpart":
         parts = container.strip("/").split("/")
-        return container if len(parts) >= 2 and parts[-2] in BELOW_SUBPART else None
+        return (container, ()) if len(parts) >= 2 and parts[-2] in BELOW_SUBPART else None
     if lead_kind is None or lead_kind == "sch":
-        return d.scope_path
-    return _container_prefix(container, lead_kind) or d.scope_path
+        return d.scope_path, ()
+    return _container_prefix(container, lead_kind) or d.scope_path, ()
 
 
 def extract_scoped_clauses(act: ParsedAct) -> tuple[_TermIndex, dict[tuple[str, str], list[ScopedClause]]]:
@@ -476,9 +529,11 @@ def extract_scoped_clauses(act: ParsedAct) -> tuple[_TermIndex, dict[tuple[str, 
             }
         else:
             refs = set(hits)
-        scope = _definition_scope(act, d)
-        if scope is None:
+        placed = _definition_scope(act, d)
+        if placed is None:
             continue
+        scope, within = placed
+        context = _context_alternatives(d.text, d.term)
         clauses[(scope, key)].append(
             ScopedClause(
                 term=d.term,
@@ -487,7 +542,9 @@ def extract_scoped_clauses(act: ParsedAct) -> tuple[_TermIndex, dict[tuple[str, 
                 contexts={z: _window(low, ps[0], WINDOW) for z, ps in hits.items()},
                 body=body[:BODY_TEXT_LIMIT],
                 path=d.source_path,
-                located=_context_qualifier(d.text, d.term) in LOCATING_QUALIFIERS,
+                located=bool(context) and context[0][0] in LOCATING_QUALIFIERS,
+                context=context,
+                within=within,
             )
         )
     return index, clauses
@@ -517,11 +574,47 @@ def _is_root_scope(scope: str) -> bool:
     return scope_parent(scope) is None or (scope.startswith("/sch/") and scope.count("/") == 2)
 
 
+@dataclass(frozen=True, slots=True)
+class _Usage:
+    uses: dict[str, list[tuple[str, str]]]
+    words: dict[str, set[str]]
+
+    def first(
+        self, key: str, context: tuple[tuple[str, ...], ...], within: tuple[str, ...]
+    ) -> tuple[str, str] | None:
+        for path, text in self.uses.get(key, ()):
+            if within and not any(path == p or path.startswith(p + "/") for p in within):
+                continue
+            if _shows_context(context, self.words[_context_group(path)]):
+                return path, text
+        return None
+
+
+def _usage_limits(group: list[ScopedClause]) -> tuple[str, ...]:
+    if any(not c.within for c in group):
+        return ()
+    return tuple(sorted({p for c in group for p in c.within}))
+
+
+def _pick_use(
+    candidates: list[ScopedClause],
+    used: _Usage,
+    key: str,
+    within: tuple[str, ...],
+    has_general: bool,
+) -> tuple[ScopedClause, tuple[str, str]] | None:
+    for clause in candidates:
+        use = used.first(key, clause.context if has_general else (), within)
+        if use is not None:
+            return clause, use
+    return None
+
+
 class _ScopeUsage:
     def __init__(self, act: ParsedAct, index: _TermIndex) -> None:
         self._act = act
         self._index = index
-        self._cache: dict[str, dict[str, tuple[str, str]] | None] = {}
+        self._cache: dict[str, _Usage | None] = {}
         self._lead_paths = {
             d.source_path.rsplit("/def/", 1)[0] for d in act.definitions if "/def/" in d.source_path
         }
@@ -543,10 +636,11 @@ class _ScopeUsage:
                 if node.container_path == scope or node.container_path.startswith(prefix):
                     yield path, node
 
-    def of(self, scope: str) -> dict[str, tuple[str, str]] | None:
+    def of(self, scope: str) -> _Usage | None:
         if scope in self._cache:
             return self._cache[scope]
-        used: dict[str, tuple[str, str]] = {}
+        uses: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        words: dict[str, set[str]] = defaultdict(set)
         total = 0
         for path, node in self._nodes(scope):
             if not node.text or RE_NOTE_START.match(node.text):
@@ -559,11 +653,12 @@ class _ScopeUsage:
             if total > MAX_SCOPE_TOKENS:
                 self._cache[scope] = None
                 return None
+            words[_context_group(path)].update(low)
             for key, positions in self._index.hits(low, cap, 0, set()).items():
-                if key not in used:
-                    used[key] = (path, _window(low, positions[0], USAGE_WINDOW))
-        self._cache[scope] = used
-        return used
+                uses[key].append((path, _window(low, positions[0], USAGE_WINDOW)))
+        result = _Usage(uses=dict(uses), words=dict(words))
+        self._cache[scope] = result
+        return result
 
 
 def _inherits_from(
@@ -610,17 +705,23 @@ def analyze_act_binding_hazards(act: ParsedAct) -> ActBindingHazards | None:
                         continue
                     if not _inherits_from(clauses, scope, x, ancestor):
                         continue
-                    inherited = next(
-                        (c for c in clauses[(ancestor, x)] if z in c.refs and not c.located), None
+                    candidates = sorted(
+                        (c for c in clauses[(ancestor, x)] if z in c.refs and not c.located),
+                        key=lambda c: len(c.context),
                     )
-                    if inherited is None:
+                    if not candidates:
                         continue
                     seen.add((x, z))
                     used = usage.of(scope)
-                    if used is None or x not in used:
+                    if used is None:
                         continue
+                    picked = _pick_use(
+                        candidates, used, x, _usage_limits(clauses[(scope, z)]), x in index.general
+                    )
+                    if picked is None:
+                        continue
+                    inherited, (usage_path, usage_text) = picked
                     changed = _strongest(clauses[(scope, z)])
-                    usage_path, usage_text = used[x]
                     findings.append(
                         BindingHazardFinding(
                             series_id=act.series_id,
