@@ -62,7 +62,7 @@ theorem eq_of_natBeq_true : {a b : Nat} → Nat.beq a b = true → a = b
   | 0, 0, _ => rfl
   | 0, _ + 1, h => Bool.noConfusion h
   | _ + 1, 0, h => Bool.noConfusion h
-  | a + 1, b + 1, h => congrArg Nat.succ (eq_of_natBeq_true h)
+  | _ + 1, _ + 1, h => congrArg Nat.succ (eq_of_natBeq_true h)
 
 theorem ne_of_natBeq_false {a b : Nat} (h : Nat.beq a b = false) (heq : a = b) : False := by
   subst heq
@@ -70,6 +70,10 @@ theorem ne_of_natBeq_false {a b : Nat} (h : Nat.beq a b = false) (heq : a = b) :
 
 theorem lt_of_natBlt_true {a b : Nat} (h : Nat.blt a b = true) : a < b :=
   Nat.le_of_ble_eq_true h
+
+theorem nat_lt_of_succ_lt_succ {a b : Nat} (h : a + 1 < b + 1) : a < b := by
+  have hle : Nat.succ (a + 1) ≤ Nat.succ b := h
+  exact Nat.le_of_succ_le_succ hle
 
 theorem natBlt_zero_succ : (b : Nat) → Nat.blt 0 (b + 1) = true
   | 0 => rfl
@@ -79,31 +83,31 @@ theorem natBlt_true_of_lt : {a b : Nat} → a < b → Nat.blt a b = true
   | 0, 0, h => False.elim (Nat.not_lt_zero 0 h)
   | 0, b + 1, _ => natBlt_zero_succ b
   | a + 1, 0, h => False.elim (Nat.not_lt_zero (a + 1) h)
-  | a + 1, b + 1, h => natBlt_true_of_lt (Nat.le_of_succ_le_succ h)
+  | _ + 1, _ + 1, h => natBlt_true_of_lt (nat_lt_of_succ_lt_succ h)
 
 theorem natBlt_false_of_lt : {a b : Nat} → a < b → Nat.blt b a = false
   | 0, 0, h => False.elim (Nat.not_lt_zero 0 h)
   | 0, _ + 1, _ => rfl
   | a + 1, 0, h => False.elim (Nat.not_lt_zero (a + 1) h)
-  | a + 1, b + 1, h => natBlt_false_of_lt (Nat.le_of_succ_le_succ h)
+  | _ + 1, _ + 1, h => natBlt_false_of_lt (nat_lt_of_succ_lt_succ h)
 
 theorem natBeq_false_of_lt : {a b : Nat} → a < b → Nat.beq a b = false
   | 0, 0, h => False.elim (Nat.not_lt_zero 0 h)
   | 0, _ + 1, _ => rfl
   | a + 1, 0, h => False.elim (Nat.not_lt_zero (a + 1) h)
-  | a + 1, b + 1, h => natBeq_false_of_lt (Nat.le_of_succ_le_succ h)
+  | _ + 1, _ + 1, h => natBeq_false_of_lt (nat_lt_of_succ_lt_succ h)
 
 theorem natBeq_false_of_gt : {a b : Nat} → a < b → Nat.beq b a = false
   | 0, 0, h => False.elim (Nat.not_lt_zero 0 h)
   | 0, _ + 1, _ => rfl
   | a + 1, 0, h => False.elim (Nat.not_lt_zero (a + 1) h)
-  | a + 1, b + 1, h => natBeq_false_of_gt (Nat.le_of_succ_le_succ h)
+  | _ + 1, _ + 1, h => natBeq_false_of_gt (nat_lt_of_succ_lt_succ h)
 
 theorem le_of_natBlt_false : {a b : Nat} → Nat.blt a b = false → b ≤ a
   | 0, 0, _ => Nat.le.refl
   | 0, b + 1, h => Bool.noConfusion ((natBlt_zero_succ b).symm.trans h)
   | a + 1, 0, _ => zero_le_nat (a + 1)
-  | a + 1, b + 1, h => nat_succ_le_succ (le_of_natBlt_false h)
+  | _ + 1, _ + 1, h => nat_succ_le_succ (le_of_natBlt_false h)
 
 theorem nat_trichotomy : (a b : Nat) → a < b ∨ a = b ∨ b < a
   | 0, 0 => Or.inr (Or.inl rfl)
@@ -167,26 +171,6 @@ def belowHi (hi : Option Nat) (k : Nat) : Prop :=
   | none => True
   | some h => k < h
 
-theorem aboveLo_of_check (lo : Option Nat) (k : Nat) :
-    (match lo with | none => true | some l => Nat.blt l k) = true → aboveLo lo k := by
-  cases lo with
-  | none =>
-    intro _
-    exact trivial
-  | some _ =>
-    intro h
-    exact lt_of_natBlt_true h
-
-theorem belowHi_of_check (hi : Option Nat) (k : Nat) :
-    (match hi with | none => true | some h => Nat.blt k h) = true → belowHi hi k := by
-  cases hi with
-  | none =>
-    intro _
-    exact trivial
-  | some _ =>
-    intro h
-    exact lt_of_natBlt_true h
-
 theorem aboveLo_trans {lo : Option Nat} {a b : Nat} (ha : aboveLo lo a) (hab : a < b) :
     aboveLo lo b := by
   cases lo with
@@ -209,6 +193,35 @@ def findRootScope : ScopeTree → Option Nat
       | none => some entry.scopeIdx
       | some _ => findRootScope right
 
+theorem checkScopeBST_node_elim
+    {left : ScopeTree} {entry : ScopeEntry} {right : ScopeTree} :
+    {lo hi : Option Nat} →
+    checkScopeBST (.node left entry right) lo hi = true →
+    aboveLo lo entry.scopeIdx ∧
+    belowHi hi entry.scopeIdx ∧
+    checkScopeBST left lo (some entry.scopeIdx) = true ∧
+    checkScopeBST right (some entry.scopeIdx) hi = true
+  | none, none, h =>
+    let h4 := and4_elim (a := true) (b := true)
+      (c := checkScopeBST left none (some entry.scopeIdx))
+      (d := checkScopeBST right (some entry.scopeIdx) none) h
+    ⟨trivial, trivial, h4.2.2.1, h4.2.2.2⟩
+  | none, some b, h =>
+    let h4 := and4_elim (a := true) (b := Nat.blt entry.scopeIdx b)
+      (c := checkScopeBST left none (some entry.scopeIdx))
+      (d := checkScopeBST right (some entry.scopeIdx) (some b)) h
+    ⟨trivial, lt_of_natBlt_true h4.2.1, h4.2.2.1, h4.2.2.2⟩
+  | some l, none, h =>
+    let h4 := and4_elim (a := Nat.blt l entry.scopeIdx) (b := true)
+      (c := checkScopeBST left (some l) (some entry.scopeIdx))
+      (d := checkScopeBST right (some entry.scopeIdx) none) h
+    ⟨lt_of_natBlt_true h4.1, trivial, h4.2.2.1, h4.2.2.2⟩
+  | some l, some b, h =>
+    let h4 := and4_elim (a := Nat.blt l entry.scopeIdx) (b := Nat.blt entry.scopeIdx b)
+      (c := checkScopeBST left (some l) (some entry.scopeIdx))
+      (d := checkScopeBST right (some entry.scopeIdx) (some b)) h
+    ⟨lt_of_natBlt_true h4.1, lt_of_natBlt_true h4.2.1, h4.2.2.1, h4.2.2.2⟩
+
 theorem findRootScope_spec :
     (t : ScopeTree) → (lo hi : Option Nat) →
     checkScopeBST t lo hi = true →
@@ -216,14 +229,9 @@ theorem findRootScope_spec :
       (∃ e, findScope t r = some e ∧ e.parent = none) ∧ aboveLo lo r ∧ belowHi hi r
   | .leaf, _, _, _, _, hr => Option.noConfusion hr
   | .node left entry right, lo, hi, hbst, r, hr => by
-    have hbst' :
-        ((match lo with | none => true | some l => Nat.blt l entry.scopeIdx) &&
-         (match hi with | none => true | some h => Nat.blt entry.scopeIdx h) &&
-         checkScopeBST left lo (some entry.scopeIdx) &&
-         checkScopeBST right (some entry.scopeIdx) hi) = true := hbst
-    have h4 := and4_elim hbst'
-    have habove : aboveLo lo entry.scopeIdx := aboveLo_of_check lo entry.scopeIdx h4.1
-    have hbelow : belowHi hi entry.scopeIdx := belowHi_of_check hi entry.scopeIdx h4.2.1
+    have h4 := checkScopeBST_node_elim hbst
+    have habove : aboveLo lo entry.scopeIdx := h4.1
+    have hbelow : belowHi hi entry.scopeIdx := h4.2.1
     have hbstL : checkScopeBST left lo (some entry.scopeIdx) = true := h4.2.2.1
     have hbstR : checkScopeBST right (some entry.scopeIdx) hi = true := h4.2.2.2
     have hr' :
@@ -413,7 +421,9 @@ theorem scopeTreeParent_lt_depth (scopes : ScopeTree) (hValid : isValidScopeTree
     rewrite [hpar']
     intro hspec
     exact Exists.elim hspec (fun pe hpe => by
-      rewrite [hpe.1, hpe.2]
+      rewrite [hpe.1]
+      change pe.depth < e.depth
+      rewrite [hpe.2]
       exact Nat.le.refl)
 
 def scopeTreeHierarchy (scopes : ScopeTree) (hValid : isValidScopeTree scopes = true) :
@@ -464,11 +474,13 @@ theorem keyLt_trans {a b c : ScopedDefKey} (hab : KeyLt a b) (hbc : KeyLt b c) :
       hbc.elim
         (fun h2 => Or.inl (Nat.lt_trans h1 h2))
         (fun hp2 => by
+          unfold KeyLt
           rewrite [← hp2.1]
           exact Or.inl h1))
     (fun hp1 =>
       hbc.elim
         (fun h2 => by
+          unfold KeyLt
           rewrite [hp1.1]
           exact Or.inl h2)
         (fun hp2 => Or.inr ⟨hp1.1.trans hp2.1, Nat.lt_trans hp1.2 hp2.2⟩))
@@ -611,6 +623,47 @@ theorem keyLt_of_ge_lo {a b c : ScopedDefKey} (hab : a = b ∨ KeyLt a b) (hbc :
       exact hbc)
     (fun hlt => keyLt_trans hlt hbc)
 
+def aboveKeyLo (lo : Option ScopedDefKey) (k : ScopedDefKey) : Prop :=
+  match lo with
+  | none => True
+  | some l => KeyLt l k
+
+def belowKeyHi (hi : Option ScopedDefKey) (k : ScopedDefKey) : Prop :=
+  match hi with
+  | none => True
+  | some h => KeyLt k h
+
+theorem checkScopedDefBST_node_elim
+    {left : ScopedDefTree} {entry : ScopedDefEntry} {right : ScopedDefTree} :
+    {lo hi : Option ScopedDefKey} →
+    checkScopedDefBST (.node left entry right) lo hi = true →
+    aboveKeyLo lo entry.key ∧
+    belowKeyHi hi entry.key ∧
+    checkScopedDefBST left lo (some entry.key) = true ∧
+    checkScopedDefBST right (some entry.key) hi = true
+  | none, none, h =>
+    let h4 := and4_elim (a := true) (b := true)
+      (c := checkScopedDefBST left none (some entry.key))
+      (d := checkScopedDefBST right (some entry.key) none) h
+    ⟨trivial, trivial, h4.2.2.1, h4.2.2.2⟩
+  | none, some hiKey, h =>
+    let h4 := and4_elim (a := true) (b := scopedDefKeyLt entry.key hiKey)
+      (c := checkScopedDefBST left none (some entry.key))
+      (d := checkScopedDefBST right (some entry.key) (some hiKey)) h
+    ⟨trivial, keyLt_of_scopedDefKeyLt_true h4.2.1, h4.2.2.1, h4.2.2.2⟩
+  | some loKey, none, h =>
+    let h4 := and4_elim (a := scopedDefKeyLt loKey entry.key) (b := true)
+      (c := checkScopedDefBST left (some loKey) (some entry.key))
+      (d := checkScopedDefBST right (some entry.key) none) h
+    ⟨keyLt_of_scopedDefKeyLt_true h4.1, trivial, h4.2.2.1, h4.2.2.2⟩
+  | some loKey, some hiKey, h =>
+    let h4 := and4_elim (a := scopedDefKeyLt loKey entry.key)
+      (b := scopedDefKeyLt entry.key hiKey)
+      (c := checkScopedDefBST left (some loKey) (some entry.key))
+      (d := checkScopedDefBST right (some entry.key) (some hiKey)) h
+    ⟨keyLt_of_scopedDefKeyLt_true h4.1, keyLt_of_scopedDefKeyLt_true h4.2.1,
+      h4.2.2.1, h4.2.2.2⟩
+
 theorem matchingClauses_aux_of_hi :
     (t : ScopedDefTree) → (lo : Option ScopedDefKey) → (hiKey : ScopedDefKey) →
     (acc : DefCorpus Nat Nat Unit Unit) → (s x : Nat) → (α : Qualifier) →
@@ -619,14 +672,9 @@ theorem matchingClauses_aux_of_hi :
     matchingClauses (scopedDefCorpusAux t acc) s x α = matchingClauses acc s x α
   | .leaf, _, _, _, _, _, _, _, _ => rfl
   | .node left entry right, lo, hiKey, acc, s, x, α, hbst, hhi => by
-    have hbst' :
-        ((match lo with | none => true | some l => scopedDefKeyLt l entry.key) &&
-         scopedDefKeyLt entry.key hiKey &&
-         checkScopedDefBST left lo (some entry.key) &&
-         checkScopedDefBST right (some entry.key) (some hiKey)) = true := hbst
-    have h4 := and4_elim hbst'
+    have h4 := checkScopedDefBST_node_elim hbst
     have hentryLt : KeyLt entry.key { scopeIdx := s, termIdx := x } :=
-      keyLt_of_le_hi (keyLt_of_scopedDefKeyLt_true h4.2.1) hhi
+      keyLt_of_le_hi h4.2.1 hhi
     have hL := matchingClauses_aux_of_hi left lo entry.key
       (entryToDefClause entry :: scopedDefCorpusAux right acc) s x α
       h4.2.2.1 (Or.inr hentryLt)
@@ -644,14 +692,9 @@ theorem matchingClauses_aux_of_lo :
     matchingClauses (scopedDefCorpusAux t acc) s x α = matchingClauses acc s x α
   | .leaf, _, _, _, _, _, _, _, _ => rfl
   | .node left entry right, loKey, hi, acc, s, x, α, hbst, hlo => by
-    have hbst' :
-        (scopedDefKeyLt loKey entry.key &&
-         (match hi with | none => true | some h => scopedDefKeyLt entry.key h) &&
-         checkScopedDefBST left (some loKey) (some entry.key) &&
-         checkScopedDefBST right (some entry.key) hi) = true := hbst
-    have h4 := and4_elim hbst'
+    have h4 := checkScopedDefBST_node_elim hbst
     have htargetLt : KeyLt { scopeIdx := s, termIdx := x } entry.key :=
-      keyLt_of_ge_lo hlo (keyLt_of_scopedDefKeyLt_true h4.1)
+      keyLt_of_ge_lo hlo h4.1
     have hne : ¬ (entry.key.scopeIdx = s ∧ entry.key.termIdx = x) :=
       fun ⟨hs, ht⟩ => keyNe_of_keyLt htargetLt ⟨hs.symm, ht.symm⟩
     have hL := matchingClauses_aux_of_lo left loKey (some entry.key)
@@ -681,12 +724,7 @@ theorem matchingClauses_scopedDefCorpusAux :
         (matchingClauses acc s x α)
   | .leaf, _, _, _, _, _, _, _ => rfl
   | .node left entry right, lo, hi, acc, s, x, α, hbst => by
-    have hbst' :
-        ((match lo with | none => true | some l => scopedDefKeyLt l entry.key) &&
-         (match hi with | none => true | some h => scopedDefKeyLt entry.key h) &&
-         checkScopedDefBST left lo (some entry.key) &&
-         checkScopedDefBST right (some entry.key) hi) = true := hbst
-    have h4 := and4_elim hbst'
+    have h4 := checkScopedDefBST_node_elim hbst
     change matchingClauses
         (scopedDefCorpusAux left (entryToDefClause entry :: scopedDefCorpusAux right acc))
         s x α =
@@ -783,8 +821,13 @@ theorem usesTermAt_scopedDefCorpus
     refine ⟨entryQualifier e.replaces, (0, refsToDefExpr e.refs), ?_,
       hasRef_refsToDefExpr_of_natMem z e.refs hmem⟩
     rewrite [matchingClauses_scopedDefCorpus defs hDefs d x (entryQualifier e.replaces), hfd]
-    unfold foundClauseList
-    rewrite [if_pos rfl]
+    change InList (0, refsToDefExpr e.refs)
+      (if entryQualifier e.replaces = entryQualifier e.replaces then
+        [(0, refsToDefExpr e.refs)]
+      else
+        [])
+    have hq : entryQualifier e.replaces = entryQualifier e.replaces := rfl
+    rewrite [if_pos hq]
     exact Or.inl rfl
 
 theorem definesAt_scopedDefCorpus
@@ -801,8 +844,13 @@ theorem definesAt_scopedDefCorpus
     intro _
     refine ⟨entryQualifier e.replaces, (0, refsToDefExpr e.refs), ?_⟩
     rewrite [matchingClauses_scopedDefCorpus defs hDefs t z (entryQualifier e.replaces), hfd]
-    unfold foundClauseList
-    rewrite [if_pos rfl]
+    change InList (0, refsToDefExpr e.refs)
+      (if entryQualifier e.replaces = entryQualifier e.replaces then
+        [(0, refsToDefExpr e.refs)]
+      else
+        [])
+    have hq : entryQualifier e.replaces = entryQualifier e.replaces := rfl
+    rewrite [if_pos hq]
     exact Or.inl rfl
 
 theorem inherits_prepend
