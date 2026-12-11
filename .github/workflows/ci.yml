@@ -18,16 +18,30 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: ./scripts/check_fixtures.sh
+      - name: Install package and verify CLI entrypoint
+        run: |
+          python -m pip install -e ".[dev]"
+          auslaw --help
+      - name: Run fixture checks
+        run: ./scripts/check_fixtures.sh
 
   lean-kernel:
     name: lean-kernel
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Cache elan and Lake artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            .lake
+          key: ${{ runner.os }}-lean-${{ hashFiles('lean-toolchain', 'lakefile.toml') }}
       - name: Install elan and Lean toolchain
         run: |
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          if [ ! -x "${HOME}/.elan/bin/elan" ]; then
+            curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          fi
           echo "${HOME}/.elan/bin" >> "${GITHUB_PATH}"
       - name: Build Lean 4 kernel and run zero-axiom audit
         run: |
