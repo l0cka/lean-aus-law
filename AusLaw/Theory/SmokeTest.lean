@@ -317,7 +317,7 @@ theorem no_override_closure_matches_original_formula
 theorem excluded_subset_has_no_meaning {σ : Type} (base p : σ → Prop) (e : σ)
     (hb : base e) (hp : p e) :
     ¬ ∃ a b : σ → Prop, (∀ x, a x ↔ (base x ∧ ¬ b x)) ∧ (∀ x, b x ↔ (a x ∧ p x)) :=
-  fun ⟨a, b, ha, hab⟩ =>
+  fun ⟨a, _, ha, hab⟩ =>
     have hna : ¬ a e := fun hae => ((ha e).mp hae).2 ((hab e).mpr ⟨hae, hp⟩)
     hna ((ha e).mpr ⟨hb, fun hbe => hna ((hab e).mp hbe).1⟩)
 

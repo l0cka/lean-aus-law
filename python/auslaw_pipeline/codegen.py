@@ -322,7 +322,7 @@ def generate_lean_corpus_and_candidates(
                     source_citation=human_citation(act.act_title, pkey),
                     register_url=reg_url,
                     raw_reference_text=raw_span[:240],
-                    sentence_context=pnode.text[:360],
+                    sentence_context=(pnode.text or raw_span)[:360],
                     target_series_id=sid,
                     target_act_title=act.act_title,
                     target_path=pkey,
@@ -745,7 +745,10 @@ def generate_lean_corpus_and_candidates(
         )
 
     gen_imports = (
-        ["AusLaw.Index.Acts", "AusLaw.Index.Defs"] + act_modules + proof_modules + list(extra_modules)
+        ["AusLaw", "AusLaw.Index.Acts", "AusLaw.Index.Defs"]
+        + act_modules
+        + proof_modules
+        + list(extra_modules)
     )
     (root_dir / "AusLawGen.lean").write_text(
         "\n".join(f"import {m}" for m in gen_imports) + "\n",

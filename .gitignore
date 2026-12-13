@@ -12,8 +12,10 @@ data/ir/
 data/snapshots/*/epubs/
 data/snapshots/*/docs/
 data/snapshots/*/ast/
+data/snapshots/*/*.json
 AusLawGen.lean
 AusLaw/Acts/
+AusLaw/Hazards/
 AusLaw/Index/
 AusLaw/Proofs/
 .DS_Store
