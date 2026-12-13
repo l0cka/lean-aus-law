@@ -864,6 +864,33 @@ class PublicationReadinessTests(unittest.TestCase):
         if errors:
             self.fail("Public doc link / path hygiene failures:\n" + "\n".join(errors))
 
+    def test_explorer_bundles_and_csv_views_parity(self) -> None:
+        readme_bytes = (REPO_ROOT / "README.md").stat().st_size
+        self.assertLess(readme_bytes, 480_000, f"README.md too large for GitHub render limit: {readme_bytes}")
+
+        for asset in ("index.html", "app.js", "styles.css", ".nojekyll"):
+            self.assertTrue((REPO_ROOT / "docs" / asset).is_file(), f"Missing docs/{asset}")
+
+        data_dir = REPO_ROOT / "docs" / "data"
+        t1 = json.loads((data_dir / "tier1.json").read_text(encoding="utf-8"))
+        t1_tr = json.loads((data_dir / "tier1_transitional.json").read_text(encoding="utf-8"))
+        mech = json.loads((data_dir / "mechanical.json").read_text(encoding="utf-8"))
+        haz = json.loads((data_dir / "hazards.json").read_text(encoding="utf-8"))
+        t3 = json.loads((data_dir / "tier3.json").read_text(encoding="utf-8"))
+        ex_sum = json.loads((data_dir / "summary.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(len(t1) + len(t1_tr) + len(t3), len(self.proved_rows))
+        self.assertEqual(len(mech), len(self.mech_rows))
+        self.assertEqual(len(haz), len(self.hazard_rows))
+        self.assertEqual(ex_sum["explorer"]["hazards_total"], len(self.hazard_rows))
+        self.assertEqual(ex_sum["explorer"]["tier2_mechanical_total"], len(self.mech_rows))
+
+        views_dir = REPO_ROOT / "results" / "views"
+        csv_files = sorted(views_dir.glob("*.csv"))
+        self.assertGreaterEqual(len(csv_files), 7)
+        for cf in csv_files:
+            self.assertLess(cf.stat().st_size, 500_000, f"CSV view exceeds GitHub 512 KB viewer limit: {cf}")
+
 
 if __name__ == "__main__":
     unittest.main()

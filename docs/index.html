@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>lean-aus-law — Interactive Australian Statutory Verification Explorer</title>
+  <meta name="description" content="Search and inspect all 14,395 machine-verified findings and 14,901 zero-axiom Lean 4 theorems across 24,840 in-force Australian Commonwealth laws." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230F223D'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='Georgia,serif' font-size='20' font-weight='700' fill='%23FAF8F4'%3E%CE%BB%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="hero">
+      <div>
+        <div class="hero-eyebrow">Formal Verification · Lean 4 (axioms = []) · Snapshot 2026-12-09</div>
+        <h1>lean-aus-law Interactive Explorer</h1>
+        <p class="hero-sub" id="hero-subtitle">Loading Federal Register of Legislation corpus summary…</p>
+      </div>
+      <nav class="hero-links" aria-label="Repository links">
+        <a class="btn-link primary" href="https://github.com/l0cka/lean-aus-law" target="_blank" rel="noopener">GitHub Repository</a>
+        <a class="btn-link" href="https://github.com/l0cka/lean-aus-law/blob/main/docs/architecture.md" target="_blank" rel="noopener">Architecture</a>
+        <a class="btn-link" href="https://github.com/l0cka/lean-aus-law/blob/main/results/SCHEMA.md" target="_blank" rel="noopener">Dataset Schema</a>
+      </nav>
+    </header>
+
+    <section class="kpi-grid" id="kpi-grid" aria-label="Corpus metrics"></section>
+
+    <nav class="tabs-bar" id="tabs-bar" role="tablist" aria-label="Result categories"></nav>
+
+    <div class="tab-banner" id="tab-banner"></div>
+
+    <section class="controls-panel" aria-label="Search and filters">
+      <div class="controls-row">
+        <div class="search-wrap">
+          <input
+            id="search-input"
+            class="search-input"
+            type="search"
+            placeholder="Search Act title, Series ID (e.g. C2004A00818), section, term, or statutory text… (press /)"
+            autocomplete="off"
+          />
+          <button id="search-clear" class="search-clear" type="button" aria-label="Clear search">&times;</button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Instrument type filter">
+          <button class="seg-btn active" data-inst="all" type="button">All Laws</button>
+          <button class="seg-btn" data-inst="act" type="button">Principal Acts</button>
+          <button class="seg-btn" data-inst="li" type="button">Legislative Instruments</button>
+        </div>
+
+        <label class="toggle-label" id="transitional-wrap" style="display:none;">
+          <input type="checkbox" id="transitional-toggle" />
+          <span>Include transitional</span>
+        </label>
+
+        <button id="export-csv-btn" class="btn-export" type="button">Export Filtered CSV</button>
+      </div>
+      <div class="pills-row" id="kind-pills"></div>
+    </section>
+
+    <section class="chart-card" id="chart-card">
+      <div class="chart-header">
+        <h2 class="chart-title" id="chart-title">Most Affected In-Force Laws</h2>
+        <span class="chart-hint">Click any bar to filter the table to that law</span>
+      </div>
+      <div class="bar-list" id="bar-list"></div>
+    </section>
+
+    <div class="results-meta">
+      <div id="results-summary">Loading dataset…</div>
+      <div class="active-chips" id="active-chips"></div>
+    </div>
+
+    <section class="table-card">
+      <div class="table-scroll">
+        <table class="data-table" id="data-table">
+          <thead id="table-head"></thead>
+          <tbody id="table-body">
+            <tr><td class="loading-state" colspan="6">Loading verified records…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination" id="pagination">
+        <span id="page-info"></span>
+        <div class="page-controls">
+          <button class="page-btn" id="prev-page" type="button">← Previous</button>
+          <button class="page-btn" id="next-page" type="button">Next →</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>Code &amp; Lean 4 proofs licensed under <a href="https://github.com/l0cka/lean-aus-law/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>.</span>
+      <span>Statutory text &amp; metadata sourced from the <a href="https://www.legislation.gov.au" target="_blank" rel="noopener">Federal Register of Legislation</a> (Commonwealth of Australia, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</span>
+    </footer>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
