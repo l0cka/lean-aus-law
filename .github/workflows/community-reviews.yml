@@ -1,0 +1,66 @@
+name: Compile Community Verification Reviews
+
+on:
+  workflow_dispatch:
+  issues:
+    types: [labeled, unlabeled, edited]
+
+permissions:
+  contents: write
+  issues: read
+  pull-requests: write
+
+concurrency:
+  group: community-reviews
+  cancel-in-progress: false
+
+jobs:
+  compile:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'accepted-intake' ||
+      contains(github.event.issue.labels.*.name, 'accepted-intake')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch accepted community-review issues
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate "repos/${{ github.repository }}/issues?labels=community-review,accepted-intake&state=all&per_page=100" \
+            --jq '.[]' | jq -s '.' > /tmp/accepted_issues.json
+
+      - name: Compile non-authoritative community signals
+        run: |
+          python3 scripts/compile_community_reviews.py \
+            --issues-json /tmp/accepted_issues.json \
+            --require-label accepted-intake
+
+      - name: Open or update pull request if compiled outputs changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet community/ docs/data/community.json; then
+            echo "No changes to community outputs."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B chore/community-reviews-sync
+          git add community/reviews.jsonl community/triage_report.md docs/data/community.json
+          git commit -m "Sync compiled non-authoritative community reviews"
+          git push --force-with-lease origin chore/community-reviews-sync
+          if ! gh pr view chore/community-reviews-sync >/dev/null 2>&1; then
+            gh pr create \
+              --base main \
+              --head chore/community-reviews-sync \
+              --title "Sync compiled community verification reviews" \
+              --body "Automated non-authoritative review compilation from \`accepted-intake\` issues and \`community/submissions/*.json\`. Does not alter \`results/\` or Lean 4 proofs."
+          fi

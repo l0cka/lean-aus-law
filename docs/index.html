@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>lean-aus-law — Australian Federal Law, Formally Verified</title>
+  <title>lean-aus-law — Commonwealth Statutory Verification Ledger</title>
   <meta name="description" content="Interactive editorial ledger and visual atlas of 14,901 zero-axiom Lean 4 theorems and 14,395 findings across all 24,840 in-force Australian Commonwealth laws." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23245847'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='Georgia,serif' font-size='20' font-weight='700' fill='%23F8F7F3'%3E%CE%BB%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
@@ -24,6 +24,7 @@
       <span>LEAN-AUS-LAW &mdash; COMMONWEALTH STATUTORY VERIFICATION LEDGER</span>
       <div class="topbar-right">
         <span>SNAPSHOT 2026-12-09 &middot; LEAN v4.16.0 &middot; AXIOMS []</span>
+        <button id="queue-toggle" class="theme-toggle" type="button" aria-expanded="false">Review Queue (0)</button>
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle colour theme">Dark</button>
       </div>
     </div>
@@ -49,10 +50,28 @@
     </div>
   </header>
 
+  <section id="queue-drawer" class="queue-drawer" hidden aria-label="Local batch verification queue">
+    <div class="queue-drawer-inner">
+      <div class="queue-head">
+        <div>
+          <span class="eyebrow">Local Verification Workbench &mdash; Non-Authoritative Drafts</span>
+          <p class="queue-note">Queue reviews across multiple rows in your browser, then export a schema-validated JSON pack to submit via Pull Request into <code>community/submissions/</code> (or submit rows individually via GitHub Issues). Accepted submissions never alter <code>results/</code> or Lean 4 proofs.</p>
+        </div>
+        <button id="queue-close" class="btn-outline" type="button">Close</button>
+      </div>
+      <div id="queue-list" class="queue-list"></div>
+      <div class="queue-actions">
+        <input id="queue-submitter" class="verify-input" type="text" placeholder="Optional public handle or affiliation (e.g. github-handle)" maxlength="80" />
+        <button id="queue-download" class="btn-primary" type="button" disabled>Download JSON Review Pack</button>
+        <a id="queue-pr-link" class="btn-outline" href="https://github.com/l0cka/lean-aus-law/upload/main/community/submissions" target="_blank" rel="noopener">Upload Pack via GitHub PR &#8599;</a>
+        <button id="queue-clear" class="link-btn" type="button">Clear queue</button>
+      </div>
+    </div>
+  </section>
+
   <main class="shell">
     <section class="lead-band">
       <div>
-        <h1>Australian Federal Law, formally verified.</h1>
         <p class="lead-copy" id="lead-copy">Machine-checked cross-references, definition-graph proofs, official OPC Endnote 4 anomalies, and scoped definition binding hazards across the Federal Register of Legislation.</p>
       </div>
       <div class="status-stamp">
@@ -100,6 +119,11 @@
         <div class="facet-group">
           <div class="facet-title">Enactment Era</div>
           <div class="facet-list" id="facet-eras"></div>
+        </div>
+
+        <div class="facet-group">
+          <div class="facet-title">Community Review</div>
+          <div class="facet-list" id="facet-review"></div>
         </div>
       </aside>
 
@@ -151,6 +175,7 @@
             <button class="seg-btn active" data-view="table" type="button">Table</button>
             <button class="seg-btn" data-view="cards" type="button">Reading Cards</button>
           </div>
+          <button id="random-verify-btn" class="btn-outline" type="button" title="Jump to a random unreviewed record to help verify">Help Verify</button>
           <button id="export-csv-btn" class="btn-outline" type="button">Export CSV</button>
         </div>
 

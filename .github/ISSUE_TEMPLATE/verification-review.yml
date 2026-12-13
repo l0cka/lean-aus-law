@@ -1,0 +1,105 @@
+name: Community Verification Review
+description: Submit a non-authoritative verification judgement or parser false-positive report for a lean-aus-law record.
+title: "[Verify] "
+labels: ["community-review"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping verify `lean-aus-law` findings.
+        - **Non-authoritative:** Submissions do not modify Lean 4 kernel outputs in `results/` and do not constitute legal advice.
+        - **Maintainer-triaged:** Accepted reviews are labelled `accepted-intake` and compiled into `community/reviews.jsonl` and the explorer's non-authoritative community signal counts.
+        - **Public record:** Do not include confidential, personal, or client-privileged information.
+
+  - type: input
+    id: record_id
+    attributes:
+      label: Record ID
+      description: Exact fault_id or hazard_id from the Interactive Explorer (pre-filled automatically).
+      placeholder: "auslaw-proved-..."
+    validations:
+      required: true
+
+  - type: input
+    id: snapshot_date
+    attributes:
+      label: Snapshot Date
+      description: Pinned Federal Register snapshot date.
+      value: "2026-12-09"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: dataset
+    attributes:
+      label: Dataset
+      description: Which dataset owns this record.
+      options:
+        - proved
+        - mechanical
+        - hazards
+    validations:
+      required: true
+
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: Verification Verdict
+      description: Choose a fault verdict (proved/mechanical) or a binding-hazard verdict (hazards).
+      options:
+        - confirmed_fault
+        - false_positive
+        - benign_contextual
+        - real_lexical
+        - real_read_in
+        - real_nothing_turns
+        - not_real
+        - unsure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: fp_reason
+    attributes:
+      label: False-Positive Category (optional)
+      description: Only fill this in if your verdict is false_positive or not_real.
+      options:
+        - none
+        - non_opc_formatting
+        - heading_or_note_match
+        - wrong_target_resolution
+        - amendment_already_in_force
+        - transitional_misclassified
+        - ordinary_sense
+        - longer_term_substring
+        - wrong_scope_limit
+        - anaphoric_shorthand
+        - heading_match
+        - other
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checked_register_source
+    attributes:
+      label: Source Compilation Verification
+      options:
+        - label: I opened the linked legislation.gov.au compilation and verified the full statutory text.
+          required: false
+
+  - type: textarea
+    id: rationale
+    attributes:
+      label: Brief Rationale / Citation Note (optional)
+      description: Concise explanation referencing the statutory text or parser issue (max 1,000 characters, public).
+      placeholder: "Optional explanation referencing the pinned compilation..."
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: acknowledgement
+    attributes:
+      label: Public & Non-Authoritative Acknowledgement
+      options:
+        - label: I understand this submission is public, non-authoritative, does not constitute legal advice, and may be used under MIT/CC0 to improve lean-aus-law.
+          required: true
