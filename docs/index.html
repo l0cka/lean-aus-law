@@ -3,97 +3,179 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>lean-aus-law — Interactive Australian Statutory Verification Explorer</title>
-  <meta name="description" content="Search and inspect all 14,395 machine-verified findings and 14,901 zero-axiom Lean 4 theorems across 24,840 in-force Australian Commonwealth laws." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230F223D'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='Georgia,serif' font-size='20' font-weight='700' fill='%23FAF8F4'%3E%CE%BB%3C/text%3E%3C/svg%3E" />
+  <title>lean-aus-law — Australian Federal Law, Formally Verified</title>
+  <meta name="description" content="Interactive editorial ledger and visual atlas of 14,901 zero-axiom Lean 4 theorems and 14,395 findings across all 24,840 in-force Australian Commonwealth laws." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23245847'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='Georgia,serif' font-size='20' font-weight='700' fill='%23F8F7F3'%3E%CE%BB%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem("lean-aus-law-theme");
+        if (saved === "dark" || saved === "light") {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch {}
+    })();
+  </script>
 </head>
 <body>
-  <div class="page-shell">
-    <header class="hero">
+  <div class="topbar">
+    <div class="topbar-inner">
+      <span>LEAN-AUS-LAW &mdash; COMMONWEALTH STATUTORY VERIFICATION LEDGER</span>
+      <div class="topbar-right">
+        <span>SNAPSHOT 2026-12-09 &middot; LEAN v4.16.0 &middot; AXIOMS []</span>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle colour theme">Dark</button>
+      </div>
+    </div>
+  </div>
+
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="brand" href="#tier1">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="1" y="1" width="30" height="30" rx="4" fill="var(--primary)" />
+          <path d="M10.5 8.5 C12.6 8.5 14.1 9.6 15.2 12.2 L21.8 23.8 M15.6 13.6 L10.2 23.8" stroke="var(--primary-foreground)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="brand-name">LEAN-AUS-LAW</span>
+      </a>
+
+      <nav class="nav-tabs" id="nav-tabs" role="tablist" aria-label="Verification ledger sections"></nav>
+
+      <div class="masthead-meta">
+        <a href="https://github.com/l0cka/lean-aus-law" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/l0cka/lean-aus-law/blob/main/docs/architecture.md" target="_blank" rel="noopener">Methodology</a>
+        <a href="https://github.com/l0cka/lean-aus-law/blob/main/results/SCHEMA.md" target="_blank" rel="noopener">Schema</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="lead-band">
       <div>
-        <div class="hero-eyebrow">Formal Verification · Lean 4 (axioms = []) · Snapshot 2026-12-09</div>
-        <h1>lean-aus-law Interactive Explorer</h1>
-        <p class="hero-sub" id="hero-subtitle">Loading Federal Register of Legislation corpus summary…</p>
+        <h1>Australian Federal Law, formally verified.</h1>
+        <p class="lead-copy" id="lead-copy">Machine-checked cross-references, definition-graph proofs, official OPC Endnote 4 anomalies, and scoped definition binding hazards across the Federal Register of Legislation.</p>
       </div>
-      <nav class="hero-links" aria-label="Repository links">
-        <a class="btn-link primary" href="https://github.com/l0cka/lean-aus-law" target="_blank" rel="noopener">GitHub Repository</a>
-        <a class="btn-link" href="https://github.com/l0cka/lean-aus-law/blob/main/docs/architecture.md" target="_blank" rel="noopener">Architecture</a>
-        <a class="btn-link" href="https://github.com/l0cka/lean-aus-law/blob/main/results/SCHEMA.md" target="_blank" rel="noopener">Dataset Schema</a>
-      </nav>
-    </header>
-
-    <section class="kpi-grid" id="kpi-grid" aria-label="Corpus metrics"></section>
-
-    <nav class="tabs-bar" id="tabs-bar" role="tablist" aria-label="Result categories"></nav>
-
-    <div class="tab-banner" id="tab-banner"></div>
-
-    <section class="controls-panel" aria-label="Search and filters">
-      <div class="controls-row">
-        <div class="search-wrap">
-          <input
-            id="search-input"
-            class="search-input"
-            type="search"
-            placeholder="Search Act title, Series ID (e.g. C2004A00818), section, term, or statutory text… (press /)"
-            autocomplete="off"
-          />
-          <button id="search-clear" class="search-clear" type="button" aria-label="Clear search">&times;</button>
-        </div>
-
-        <div class="segmented" role="group" aria-label="Instrument type filter">
-          <button class="seg-btn active" data-inst="all" type="button">All Laws</button>
-          <button class="seg-btn" data-inst="act" type="button">Principal Acts</button>
-          <button class="seg-btn" data-inst="li" type="button">Legislative Instruments</button>
-        </div>
-
-        <label class="toggle-label" id="transitional-wrap" style="display:none;">
-          <input type="checkbox" id="transitional-toggle" />
-          <span>Include transitional</span>
-        </label>
-
-        <button id="export-csv-btn" class="btn-export" type="button">Export Filtered CSV</button>
+      <div class="status-stamp">
+        <div class="status-live"><span class="status-dot"></span> ZERO-AXIOM KERNEL</div>
+        <div class="status-line" id="stamp-theorems">14,901 theorems verified by rfl</div>
+        <div class="status-sub">FEDERAL REGISTER SNAPSHOT &middot; 9 DEC 2026</div>
       </div>
-      <div class="pills-row" id="kind-pills"></div>
     </section>
 
-    <section class="chart-card" id="chart-card">
-      <div class="chart-header">
-        <h2 class="chart-title" id="chart-title">Most Affected In-Force Laws</h2>
-        <span class="chart-hint">Click any bar to filter the table to that law</span>
-      </div>
-      <div class="bar-list" id="bar-list"></div>
-    </section>
+    <section class="stat-strip" id="stat-strip" aria-label="Corpus overview metrics"></section>
 
-    <div class="results-meta">
-      <div id="results-summary">Loading dataset…</div>
-      <div class="active-chips" id="active-chips"></div>
+    <div class="workspace">
+      <button id="mobile-filter-toggle" class="mobile-filter-toggle" type="button" aria-expanded="false">
+        <span>Filters &amp; Facets</span>
+        <span id="mobile-filter-badge">Show</span>
+      </button>
+
+      <aside class="sidebar" id="sidebar" aria-label="Faceted filters">
+        <div class="sidebar-head">
+          <span class="eyebrow">Filters</span>
+          <button id="clear-all-btn" class="link-btn" type="button">Clear all</button>
+        </div>
+        <div class="chip-list" id="active-chips"></div>
+
+        <div class="facet-group">
+          <div class="facet-title" id="facet-kind-title">Defect Kind</div>
+          <div class="facet-list" id="facet-kinds"></div>
+        </div>
+
+        <div class="facet-group" id="facet-scope-group" style="display:none;">
+          <div class="facet-title">Redefining Scope Level</div>
+          <div class="facet-list" id="facet-scopes"></div>
+        </div>
+
+        <div class="facet-group">
+          <div class="facet-title">Instrument Type</div>
+          <div class="facet-list" id="facet-inst"></div>
+        </div>
+
+        <div class="facet-group" id="facet-context-group">
+          <div class="facet-title">Statutory Context</div>
+          <div class="facet-list" id="facet-context"></div>
+        </div>
+
+        <div class="facet-group">
+          <div class="facet-title">Enactment Era</div>
+          <div class="facet-list" id="facet-eras"></div>
+        </div>
+      </aside>
+
+      <section class="main-col">
+        <div class="context-note" id="context-note"></div>
+
+        <div class="atlas-head">
+          <span class="eyebrow">Visual Atlas &mdash; Click any chart element to filter the ledger</span>
+          <button id="toggle-atlas-btn" class="link-btn" type="button">Hide charts</button>
+        </div>
+
+        <div class="atlas-grid" id="atlas-grid">
+          <article class="atlas-card">
+            <div class="atlas-card-head">
+              <h2 id="left-chart-title">Enactment Era Distribution (1900s&ndash;2020s)</h2>
+              <span class="atlas-legend">
+                <span><i class="legend-swatch" style="background:var(--chart-act)"></i>Acts</span>
+                <span><i class="legend-swatch" style="background:var(--chart-li)"></i>Instruments</span>
+              </span>
+            </div>
+            <p class="atlas-sub" id="left-chart-sub">Count of matching records by original enactment decade.</p>
+            <div id="left-chart-host"></div>
+            <p class="atlas-caption" id="left-chart-caption"></p>
+          </article>
+
+          <article class="atlas-card">
+            <div class="atlas-card-head">
+              <h2 id="right-chart-title">Citation Breakage Flow</h2>
+              <span class="atlas-legend" id="right-chart-legend"></span>
+            </div>
+            <p class="atlas-sub" id="right-chart-sub"></p>
+            <div id="right-chart-host"></div>
+            <p class="atlas-caption" id="right-chart-caption"></p>
+          </article>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-box">
+            <input
+              id="search-input"
+              class="search-input"
+              type="search"
+              placeholder="Search statutes, Series IDs, sections, defined terms, or verbatim text… (press /)"
+              autocomplete="off"
+            />
+            <button id="search-clear" class="search-clear" type="button" aria-label="Clear search">&times;</button>
+          </div>
+          <div class="seg-group" role="group" aria-label="Display mode">
+            <button class="seg-btn active" data-view="table" type="button">Table</button>
+            <button class="seg-btn" data-view="cards" type="button">Reading Cards</button>
+          </div>
+          <button id="export-csv-btn" class="btn-outline" type="button">Export CSV</button>
+        </div>
+
+        <div class="results-bar">
+          <span id="results-summary">Loading corpus…</span>
+          <span class="mono" id="results-hint">Click any row to inspect statutory text &amp; Lean 4 theorem</span>
+        </div>
+
+        <div id="ledger-container"></div>
+
+        <div class="pagination" id="pagination">
+          <span id="page-info"></span>
+          <div class="page-btns">
+            <button class="page-btn" id="prev-page" type="button">&larr; Previous</button>
+            <button class="page-btn" id="next-page" type="button">Next &rarr;</button>
+          </div>
+        </div>
+      </section>
     </div>
 
-    <section class="table-card">
-      <div class="table-scroll">
-        <table class="data-table" id="data-table">
-          <thead id="table-head"></thead>
-          <tbody id="table-body">
-            <tr><td class="loading-state" colspan="6">Loading verified records…</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="pagination" id="pagination">
-        <span id="page-info"></span>
-        <div class="page-controls">
-          <button class="page-btn" id="prev-page" type="button">← Previous</button>
-          <button class="page-btn" id="next-page" type="button">Next →</button>
-        </div>
-      </div>
-    </section>
-
-    <footer class="footer">
-      <span>Code &amp; Lean 4 proofs licensed under <a href="https://github.com/l0cka/lean-aus-law/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>.</span>
-      <span>Statutory text &amp; metadata sourced from the <a href="https://www.legislation.gov.au" target="_blank" rel="noopener">Federal Register of Legislation</a> (Commonwealth of Australia, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</span>
+    <footer class="colophon">
+      <span>LEAN-AUS-LAW &middot; OPEN-SOURCE FORMAL VERIFICATION RESEARCH (MIT CODE &amp; PROOFS)</span>
+      <span>SOURCE: FEDERAL REGISTER OF LEGISLATION (<a href="https://www.legislation.gov.au" target="_blank" rel="noopener">LEGISLATION.GOV.AU</a>, COMMONWEALTH OF AUSTRALIA, CC BY 4.0)</span>
     </footer>
-  </div>
+  </main>
 
   <script src="app.js" defer></script>
 </body>

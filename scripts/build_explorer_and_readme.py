@@ -73,6 +73,23 @@ def is_act_series(series_id: str) -> bool:
     return len(series_id) >= 6 and series_id[5] in ("A", "Q")
 
 
+def extract_enactment_year(title: str, series_id: str) -> int:
+    years = [
+        int(y)
+        for y in re.findall(r"\b(19\d\d|20[0-2]\d)\b", title or "")
+        if 1900 <= int(y) <= 2026
+    ]
+    if years:
+        return years[-1]
+    match = re.match(r"^[CF](\d{4})", series_id or "")
+    return int(match.group(1)) if match else 2000
+
+
+def scope_kind_of(path: str) -> str:
+    segs = [s for s in (path or "").replace("|", "/").split("/") if s]
+    return segs[-2] if len(segs) >= 2 else "root"
+
+
 def load_jsonl(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
@@ -133,6 +150,7 @@ def write_csv_chunked(
 
 def pack_fault(row: dict[str, Any]) -> dict[str, Any]:
     sid = str(row["source_series_id"])
+    act = str(row["source_act_title"])
     return {
         "id": row["fault_id"],
         "k": row["kind"],
@@ -140,7 +158,8 @@ def pack_fault(row: dict[str, Any]) -> dict[str, Any]:
         "ctx": row["context"],
         "sid": sid,
         "cid": row["source_compilation_id"],
-        "act": row["source_act_title"],
+        "act": act,
+        "yr": extract_enactment_year(act, sid),
         "cit": row["source_citation"],
         "url": row["register_url"],
         "raw": row["raw_reference_text"],
@@ -155,14 +174,18 @@ def pack_fault(row: dict[str, Any]) -> dict[str, Any]:
 
 def pack_hazard(row: dict[str, Any]) -> dict[str, Any]:
     sid = str(row["source_series_id"])
+    act = str(row["source_act_title"])
+    sc = str(row["scope_path"])
     return {
         "id": row["hazard_id"],
         "ctx": row["context"],
         "sid": sid,
         "cid": row["source_compilation_id"],
-        "act": row["source_act_title"],
+        "act": act,
+        "yr": extract_enactment_year(act, sid),
         "url": row["register_url"],
-        "sc": row["scope_path"],
+        "sc": sc,
+        "sk": scope_kind_of(sc),
         "it": row["inherited_term"],
         "isc": row["inherited_scope_path"],
         "icit": row["inherited_definition_citation"],
