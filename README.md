@@ -7,6 +7,7 @@
 [![Snapshot](https://img.shields.io/badge/Federal_Register_Snapshot-2026--12--09-D49A3A?style=flat-square)](results/summary.json)
 [![In-Force Laws](https://img.shields.io/badge/In--Force_Laws-24%2C840_(99.94%25)-0F223D?style=flat-square)](results/summary.json)
 [![Provisions](https://img.shields.io/badge/Active_Provisions-1%2C548%2C536-1F6F78?style=flat-square)](results/summary.json)
+[![License: MIT](https://img.shields.io/badge/Code_License-MIT-0F223D?style=flat-square)](LICENSE)
 
 <p align="center">
   <img src="docs/lean-aus-law-infographic-charts.png" alt="Formally Verifying Australian Federal Law in Lean 4 — 2026-12-09 Full-Register Snapshot" width="760" />
@@ -199,9 +200,10 @@ python3 ./scripts/render_infographic.py
 - `./scripts/argus_run_full_register.sh` harvests all `82,355` Principal series and `24,840` in-force compilations as at `2026-12-09`, compiles `AusLawGen` (`14,901` zero-axiom theorems), and exports `results/` (`./scripts/argus_run_snapshot.sh` runs the Principal-Acts-only subset).
 - `./scripts/argus_rebuild_cached.sh` regenerates and re-audits `AusLawGen` and `results/` from an existing `data/snapshots/<date>/` cache.
 
-## Data Source & Attribution (`CC BY 4.0`)
+## Licence & Data Source Attribution (`MIT` / `CC BY 4.0`)
 
-Statutory titles, compilation metadata, Endnote 4 entries, and verbatim legislative excerpts in [`results/`](results/SCHEMA.md) are sourced from the official **Federal Register of Legislation** ([`https://www.legislation.gov.au`](https://www.legislation.gov.au), Office of Parliamentary Counsel, Commonwealth of Australia) and redistributed under the [Creative Commons Attribution 4.0 International (`CC BY 4.0`)](https://creativecommons.org/licenses/by/4.0/) licence.
+- **Source code & formal proofs**: Licensed under the [MIT License](LICENSE).
+- **Statutory corpus excerpts**: Statutory titles, compilation metadata, Endnote 4 entries, and verbatim legislative excerpts in [`results/`](results/SCHEMA.md) are sourced from the official **Federal Register of Legislation** ([`https://www.legislation.gov.au`](https://www.legislation.gov.au), Office of Parliamentary Counsel, Commonwealth of Australia) and redistributed under the [Creative Commons Attribution 4.0 International (`CC BY 4.0`)](https://creativecommons.org/licenses/by/4.0/) licence.
 
 ## Documentation
 

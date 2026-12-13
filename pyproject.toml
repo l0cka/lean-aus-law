@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Australian Commonwealth legislation ingestion, OPC AST parser, citation resolver, and Lean 4 formal proof generator"
 readme = "README.md"
 requires-python = ">=3.11"
+license = { text = "MIT" }
 authors = [
     { name = "Daniel Alkurdi" },
 ]

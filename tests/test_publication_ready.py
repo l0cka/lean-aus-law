@@ -168,7 +168,10 @@ class PublicationReadinessTests(unittest.TestCase):
         self.assertRegex(text, rf'(?m)^version:\s*"?{re.escape(expected_version)}"?\s*$')
         self.assertRegex(text, r'(?m)^date-released:\s*"?\d{4}-\d{2}-\d{2}"?\s*$')
         self.assertRegex(text, r"(?m)^keywords:\s*$")
-        self.assertNotRegex(text, r"(?m)^license:")
+        self.assertRegex(text, r'(?m)^license:\s*"?MIT"?\s*$')
+        license_path = REPO_ROOT / "LICENSE"
+        self.assertTrue(license_path.is_file())
+        self.assertTrue(license_path.read_text(encoding="utf-8").startswith("MIT License"))
 
     def test_jsonl_csv_parity_and_schema_compliance(self) -> None:
         results_dir = REPO_ROOT / "results"
