@@ -73,8 +73,48 @@
     }
   ];
 
+  const QUEUE_KEY = "lean-aus-law-review-queue-v1";
+  const ISSUE_BASE = "https://github.com/l0cka/lean-aus-law/issues/new";
+
+  const FAULT_VERDICT_OPTS = [
+    ["confirmed_fault", "Confirmed fault (verified on Register)"],
+    ["false_positive", "False positive (parser / extraction noise)"],
+    ["benign_contextual", "Contextual / legally harmless"],
+    ["unsure", "Unsure / needs deeper check"]
+  ];
+
+  const HAZARD_VERDICT_OPTS = [
+    ["real_lexical", "Real hazard — lexical reading right"],
+    ["real_read_in", "Real hazard — read-in reading right"],
+    ["real_nothing_turns", "Real hazard — nothing turns on it"],
+    ["not_real", "Not real (false positive)"],
+    ["unsure", "Unsure / needs full-text check"]
+  ];
+
+  const FAULT_FP_OPTS = [
+    ["none", "None / not applicable"],
+    ["non_opc_formatting", "Non-OPC agency formatting / standard"],
+    ["heading_or_note_match", "Matched inside heading or note"],
+    ["wrong_target_resolution", "Resolved to wrong target Act or section"],
+    ["amendment_already_in_force", "Amendment already superseded / in force"],
+    ["transitional_misclassified", "Transitional / historical clause misclassified"],
+    ["other", "Other parser or metadata artefact"]
+  ];
+
+  const HAZARD_FP_OPTS = [
+    ["none", "None / not applicable"],
+    ["ordinary_sense", "Word used in ordinary or different sense"],
+    ["longer_term_substring", "Matched inside a longer compound term"],
+    ["wrong_scope_limit", "Local definition limited to different context"],
+    ["anaphoric_shorthand", "Anaphoric shorthand reference"],
+    ["heading_match", "Matched inside a heading"],
+    ["other", "Other false positive"]
+  ];
+
   const state = {
     summary: null,
+    community: { records: {}, generated_from: {}, disclaimer: "" },
+    queue: {},
     cache: {},
     tab: "tier1",
     query: "",
@@ -83,6 +123,7 @@
     inst: "all",
     era: "all",
     decade: null,
+    reviewStatus: "all",
     includeTransitional: false,
     selectedSid: "",
     selectedTarget: "",
@@ -164,6 +205,7 @@
     state.decade = p.get("dec") ? Number(p.get("dec")) : null;
     state.selectedSid = p.get("sid") || "";
     state.selectedTarget = p.get("tgt") || "";
+    state.reviewStatus = p.get("rev") || "all";
     state.includeTransitional = p.get("tr") === "1";
   }
 
@@ -177,6 +219,7 @@
     if (state.decade != null) p.set("dec", String(state.decade));
     if (state.selectedSid) p.set("sid", state.selectedSid);
     if (state.selectedTarget) p.set("tgt", state.selectedTarget);
+    if (state.reviewStatus !== "all") p.set("rev", state.reviewStatus);
     if (state.includeTransitional && (state.tab === "tier1" || state.tab === "tier3" || state.tab === "hazards")) {
       p.set("tr", "1");
     }
@@ -291,6 +334,44 @@
     return [];
   }
 
+  function datasetForTab(tab) {
+    if (tab === "hazards") return "hazards";
+    if (tab === "mechanical") return "mechanical";
+    return "proved";
+  }
+
+  function communityRecord(id) {
+    return (state.community && state.community.records && state.community.records[id]) || null;
+  }
+
+  function loadQueue() {
+    try {
+      const raw = localStorage.getItem(QUEUE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      state.queue = parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      state.queue = {};
+    }
+  }
+
+  function saveQueue() {
+    try {
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(state.queue));
+    } catch {}
+  }
+
+  function rowMatchesReviewStatus(r) {
+    if (state.reviewStatus === "all") return true;
+    const c = communityRecord(r.id);
+    const q = Boolean(state.queue[r.id]);
+    if (state.reviewStatus === "needs_review") return !c || (c.n === 0 && !c.m);
+    if (state.reviewStatus === "has_community") return Boolean(c && c.n > 0);
+    if (state.reviewStatus === "disputed") return Boolean(c && c.disputed);
+    if (state.reviewStatus === "maintainer") return Boolean(c && c.m);
+    if (state.reviewStatus === "queued") return q;
+    return true;
+  }
+
   function filterRows(baseRows, omit = {}) {
     const qLower = state.query.trim().toLowerCase();
     return baseRows.filter((r) => {
@@ -303,6 +384,7 @@
         return false;
       }
       if (!omit.era && !rowMatchesEra(r)) return false;
+      if (!omit.review && !rowMatchesReviewStatus(r)) return false;
       if (!omit.sid && state.selectedSid && r.sid !== state.selectedSid) return false;
       if (!omit.target && state.selectedTarget && r.tact !== state.selectedTarget) return false;
       return rowMatchesQuery(r, qLower);
@@ -321,6 +403,7 @@
     if (state.inst !== "all") chips.push({ k: "inst", text: state.inst === "act" ? "Principal Acts" : "Instruments" });
     if (state.decade != null) chips.push({ k: "decade", text: `Decade: ${state.decade}s` });
     else if (state.era !== "all") chips.push({ k: "era", text: `Era: ${state.era}` });
+    if (state.reviewStatus !== "all") chips.push({ k: "review", text: `Review: ${state.reviewStatus.replace(/_/g, " ")}` });
     if (state.query.trim()) chips.push({ k: "query", text: `"${trunc(state.query.trim(), 20)}"` });
 
     const chipBox = document.getElementById("active-chips");
@@ -337,6 +420,7 @@
         if (w === "inst") state.inst = "all";
         if (w === "decade") state.decade = null;
         if (w === "era") state.era = "all";
+        if (w === "review") state.reviewStatus = "all";
         if (w === "query") {
           state.query = "";
           document.getElementById("search-input").value = "";
@@ -479,6 +563,46 @@
       inp.addEventListener("change", () => {
         state.decade = null;
         state.era = inp.value;
+        state.page = 1;
+        refreshView();
+      });
+    });
+
+    const revPool = filterRows(baseRows, { review: true });
+    let revNeeds = 0;
+    let revHas = 0;
+    let revDisp = 0;
+    let revMaint = 0;
+    let revQueued = 0;
+    for (const r of revPool) {
+      const c = communityRecord(r.id);
+      if (!c || (c.n === 0 && !c.m)) revNeeds += 1;
+      if (c && c.n > 0) revHas += 1;
+      if (c && c.disputed) revDisp += 1;
+      if (c && c.m) revMaint += 1;
+      if (state.queue[r.id]) revQueued += 1;
+    }
+    const fr = document.getElementById("facet-review");
+    const revOpts = [
+      ["all", "All records", revPool.length],
+      ["needs_review", "Needs review", revNeeds],
+      ["has_community", "Has community input", revHas],
+      ["disputed", "Disputed signals", revDisp],
+      ["maintainer", "Maintainer audited", revMaint],
+      ["queued", "In my queue", revQueued]
+    ];
+    fr.innerHTML = revOpts
+      .map(
+        ([v, lbl, cnt]) => `
+        <label class="facet-option">
+          <span class="facet-left"><input type="radio" name="facet-review" value="${v}" ${state.reviewStatus === v ? "checked" : ""} /><span class="facet-label">${lbl}</span></span>
+          <span class="facet-cnt">${fmt(cnt)}</span>
+        </label>`
+      )
+      .join("");
+    fr.querySelectorAll("input").forEach((inp) => {
+      inp.addEventListener("change", () => {
+        state.reviewStatus = inp.value;
         state.page = 1;
         refreshView();
       });
@@ -823,6 +947,119 @@
       </svg>`;
   }
 
+  function buildIssueUrl(r, draft) {
+    const snap = (state.summary && state.summary.snapshot_date) || "2026-12-09";
+    const ds = datasetForTab(state.tab);
+    const p = new URLSearchParams();
+    p.set("template", "verification-review.yml");
+    p.set("title", `[Verify] ${r.id} (${trunc(r.act, 48)})`);
+    p.set("record_id", r.id);
+    p.set("snapshot_date", snap);
+    p.set("dataset", ds);
+    p.set("verdict", draft.verdict);
+    p.set("fp_reason", draft.fp_reason || "none");
+    if (draft.rationale) p.set("rationale", draft.rationale.slice(0, 1000));
+    return `${ISSUE_BASE}?${p.toString()}`;
+  }
+
+  function buildCommunityBadgeHtml(id) {
+    const parts = [];
+    const c = communityRecord(id);
+    if (c && c.m) {
+      parts.push(
+        `<span class="community-pill maintainer" title="Maintainer sample audit (${esc(c.m.round)}): ${esc(c.m.verdict)}">Audit: ${esc(c.m.verdict.replace(/_/g, " "))}</span>`
+      );
+    }
+    if (c && c.n > 0) {
+      const cls = c.disputed ? "community-pill disputed" : "community-pill";
+      const lbl = c.disputed
+        ? `Disputed (${c.pos}/${c.neg})`
+        : `${c.n} community (${c.pos}+/${c.neg}-)`;
+      parts.push(
+        `<span class="${cls}" title="Crowdsourced non-authoritative signal — does not alter Lean 4 proofs">${esc(lbl)}</span>`
+      );
+    }
+    if (state.queue[id]) {
+      parts.push(`<span class="community-pill queued" title="Saved in your local browser review queue">Queued locally</span>`);
+    }
+    return parts.join("");
+  }
+
+  function buildVerifyPanelHtml(r) {
+    const isHaz = state.tab === "hazards";
+    const c = communityRecord(r.id);
+    const q = state.queue[r.id] || null;
+    const verdictOpts = isHaz ? HAZARD_VERDICT_OPTS : FAULT_VERDICT_OPTS;
+    const fpOpts = isHaz ? HAZARD_FP_OPTS : FAULT_FP_OPTS;
+    const selVerdict = (q && q.verdict) || verdictOpts[0][0];
+    const selFp = (q && q.fp_reason) || "none";
+    const isNeg = selVerdict === "false_positive" || selVerdict === "not_real";
+    const checkedSrc = q ? Boolean(q.checked_register_source) : false;
+    const rationale = (q && q.rationale) || "";
+    const issueUrl = buildIssueUrl(r, {
+      verdict: selVerdict,
+      fp_reason: isNeg ? selFp : "none",
+      rationale
+    });
+
+    let tallyHtml = `<div class="verify-tally"><span>No accepted community reviews for this record yet.</span></div>`;
+    if (c && (c.n > 0 || c.m)) {
+      const bits = [];
+      if (c.m) bits.push(`<strong>Maintainer sample (${esc(c.m.round)}):</strong> ${esc(c.m.verdict.replace(/_/g, " "))}`);
+      if (c.n > 0) {
+        const refLinks = (c.refs || [])
+          .map((ref) => {
+            const m = /^issue#(\d+)$/.exec(ref);
+            return m
+              ? `<a href="https://github.com/l0cka/lean-aus-law/issues/${m[1]}" target="_blank" rel="noopener">${esc(ref)}</a>`
+              : `<span>${esc(ref)}</span>`;
+          })
+          .join(", ");
+        bits.push(
+          `<strong>Community (unverified):</strong> ${c.n} total · ${c.pos} confirm · ${c.neg} false positive · ${c.neu} neutral (${c.src} checked Register)${refLinks ? ` · ${refLinks}` : ""}`
+        );
+      }
+      tallyHtml = `<div class="verify-tally">${bits.join(" &nbsp;|&nbsp; ")}</div>`;
+    }
+
+    return `
+      <div class="verify-panel" data-verify-id="${esc(r.id)}">
+        <div class="verify-panel-head">
+          <h4>Contribute Independent Verification (Non-Authoritative)</h4>
+          <span class="mono" style="font-size:0.72rem;color:var(--muted-foreground);">Record: ${esc(r.id)}</span>
+        </div>
+        <p class="verify-disclaimer">Submissions are triaged by maintainers (<code>accepted-intake</code>) to improve parser precision and empirical audit coverage. Community signals never alter Lean 4 proofs in <code>results/</code> and do not constitute legal advice.</p>
+        ${tallyHtml}
+        <div class="verify-form">
+          <div class="verify-field">
+            <label for="v-verdict-${esc(r.id)}">Your verdict</label>
+            <select class="verify-select" id="v-verdict-${esc(r.id)}" data-v-field="verdict">
+              ${verdictOpts.map(([k, lbl]) => `<option value="${k}" ${selVerdict === k ? "selected" : ""}>${esc(lbl)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="verify-field">
+            <label for="v-fp-${esc(r.id)}">False-positive class (if applicable)</label>
+            <select class="verify-select" id="v-fp-${esc(r.id)}" data-v-field="fp_reason" ${isNeg ? "" : "disabled"}>
+              ${fpOpts.map(([k, lbl]) => `<option value="${k}" ${selFp === k ? "selected" : ""}>${esc(lbl)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="verify-field" style="grid-column: 1 / -1;">
+            <label for="v-note-${esc(r.id)}">Optional public rationale (citation or parser note — no confidential text)</label>
+            <input class="verify-input" id="v-note-${esc(r.id)}" data-v-field="rationale" type="text" maxlength="1000" value="${esc(rationale)}" placeholder="e.g. Checked s 71 on legislation.gov.au — local definition applies only to Part VIII..." />
+            <label class="verify-check">
+              <input type="checkbox" data-v-field="checked_register_source" ${checkedSrc ? "checked" : ""} />
+              <span>I opened the linked <code>legislation.gov.au</code> compilation and checked the full text</span>
+            </label>
+          </div>
+          <div class="verify-actions">
+            <a class="btn-primary" data-v-issue href="${esc(issueUrl)}" target="_blank" rel="noopener">Submit via GitHub Issue &#8599;</a>
+            <button type="button" class="btn-outline" data-v-queue>${q ? "Update in Review Queue" : "Add to Batch Queue"}</button>
+            <span class="verify-feedback" data-v-status>${q ? "Saved in local queue" : ""}</span>
+          </div>
+        </div>
+      </div>`;
+  }
+
   function buildDetailHtml(r) {
     const isHaz = state.tab === "hazards";
     if (isHaz) {
@@ -852,7 +1089,8 @@
         <div class="sheet-footer">
           <div class="thm-box"><span>${esc(r.thm)}</span><button type="button" class="copy-btn" data-copy="${esc(r.thm)}">Copy theorem</button></div>
           <a class="btn-outline" href="${esc(r.url)}" target="_blank" rel="noopener">Open ${esc(r.cid)} on legislation.gov.au &#8599;</a>
-        </div>`;
+        </div>
+        ${buildVerifyPanelHtml(r)}`;
     }
     const thmBlock = r.thm
       ? `<div class="thm-box"><span>${esc(r.thm)}</span><button type="button" class="copy-btn" data-copy="${esc(r.thm)}">Copy theorem</button></div>`
@@ -874,7 +1112,123 @@
       <div class="sheet-footer">
         ${thmBlock}
         <a class="btn-outline" href="${esc(r.url)}" target="_blank" rel="noopener">Open ${esc(r.cid)} on legislation.gov.au &#8599;</a>
-      </div>`;
+      </div>
+      ${buildVerifyPanelHtml(r)}`;
+  }
+
+  function renderQueueDrawer() {
+    const items = Object.values(state.queue).sort((a, b) => (b.saved_at || "").localeCompare(a.saved_at || ""));
+    const toggle = document.getElementById("queue-toggle");
+    toggle.textContent = `Review Queue (${items.length})`;
+    const dlBtn = document.getElementById("queue-download");
+    dlBtn.disabled = items.length === 0;
+    const list = document.getElementById("queue-list");
+    if (!items.length) {
+      list.innerHTML = `<div class="empty-cell" style="padding:14px;">No reviews queued yet. Expand any row and click <strong>Add to Batch Queue</strong>.</div>`;
+      return;
+    }
+    list.innerHTML = items
+      .map(
+        (it) => `
+        <div class="queue-item">
+          <div>
+            <strong>${esc(it.act || it.record_id)}</strong>
+            <span class="mono" style="margin-left:8px;color:var(--muted-foreground);">${esc(it.record_id)} · ${esc(it.dataset)}</span>
+            <span class="community-pill" style="margin-left:8px;">${esc(it.verdict)}${it.fp_reason ? ` (${esc(it.fp_reason)})` : ""}</span>
+          </div>
+          <button type="button" class="link-btn" data-q-remove="${esc(it.record_id)}">Remove</button>
+        </div>`
+      )
+      .join("");
+    list.querySelectorAll("[data-q-remove]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        delete state.queue[btn.dataset.qRemove];
+        saveQueue();
+        renderQueueDrawer();
+        refreshView();
+      });
+    });
+  }
+
+  function downloadQueuePack() {
+    const items = Object.values(state.queue);
+    if (!items.length) return;
+    const snap = (state.summary && state.summary.snapshot_date) || "2026-12-09";
+    const subNote = (document.getElementById("queue-submitter").value || "").trim();
+    const payload = {
+      schema_version: 1,
+      snapshot_date: snap,
+      exported_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+      submitter_note: subNote,
+      reviews: items.map((it) => ({
+        record_id: it.record_id,
+        dataset: it.dataset,
+        verdict: it.verdict,
+        fp_reason: it.fp_reason || null,
+        checked_register_source: Boolean(it.checked_register_source),
+        rationale: (it.rationale || "").slice(0, 1000)
+      }))
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2) + "\n"], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const slug = (subNote || "reviewer").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "reviewer";
+    a.download = `reviews-${snap}-${slug}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function wireVerifyPanels(root, rows) {
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    root.querySelectorAll("[data-verify-id]").forEach((panel) => {
+      const r = byId.get(panel.dataset.verifyId);
+      if (!r) return;
+      panel.addEventListener("click", (ev) => ev.stopPropagation());
+      const vSel = panel.querySelector('[data-v-field="verdict"]');
+      const fpSel = panel.querySelector('[data-v-field="fp_reason"]');
+      const noteInp = panel.querySelector('[data-v-field="rationale"]');
+      const srcChk = panel.querySelector('[data-v-field="checked_register_source"]');
+      const issueLink = panel.querySelector("[data-v-issue]");
+      const queueBtn = panel.querySelector("[data-v-queue]");
+      const statusEl = panel.querySelector("[data-v-status]");
+
+      const currentDraft = () => {
+        const verdict = vSel.value;
+        const isNeg = verdict === "false_positive" || verdict === "not_real";
+        fpSel.disabled = !isNeg;
+        const fp_reason = isNeg && fpSel.value !== "none" ? fpSel.value : null;
+        return {
+          record_id: r.id,
+          act: r.act,
+          dataset: datasetForTab(state.tab),
+          verdict,
+          fp_reason,
+          checked_register_source: Boolean(srcChk.checked),
+          rationale: (noteInp.value || "").trim().slice(0, 1000),
+          saved_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z")
+        };
+      };
+
+      const syncLink = () => {
+        issueLink.href = buildIssueUrl(r, currentDraft());
+      };
+
+      [vSel, fpSel, noteInp, srcChk].forEach((el) => {
+        el.addEventListener("input", syncLink);
+        el.addEventListener("change", syncLink);
+      });
+
+      queueBtn.addEventListener("click", () => {
+        const draft = currentDraft();
+        state.queue[r.id] = draft;
+        saveQueue();
+        renderQueueDrawer();
+        refreshView();
+      });
+    });
   }
 
   function wireCopyButtons(root) {
@@ -933,6 +1287,7 @@
           .join("") +
         `</div>`;
       wireCopyButtons(host);
+      wireVerifyPanels(host, slice);
     } else {
       const cols = isHaz
         ? [
@@ -963,9 +1318,10 @@
       for (const r of slice) {
         const exp = state.expandedId === r.id;
         const meta = KIND_META[rowKind(r)] || { label: rowKind(r), pill: "pill-neutral" };
-        const verHtml = r.thm
+        const commHtml = buildCommunityBadgeHtml(r.id);
+        const verHtml = (r.thm
           ? `<span class="verified-cell"><span class="verified-dot">✓</span>axioms = []</span>`
-          : `<span class="mono" style="color:var(--muted-foreground);">Register / OPC</span>`;
+          : `<span class="mono" style="color:var(--muted-foreground);">Register / OPC</span>`) + (commHtml ? `<div>${commHtml}</div>` : "");
         if (isHaz) {
           rowsHtml.push(`
             <tr class="row-item ${exp ? "expanded" : ""}" data-id="${esc(r.id)}" tabindex="0">
@@ -1019,6 +1375,7 @@
         });
       });
       wireCopyButtons(host);
+      wireVerifyPanels(host, slice);
     }
 
     document.getElementById("results-summary").textContent =
@@ -1139,6 +1496,7 @@
       state.inst = "all";
       state.era = "all";
       state.decade = null;
+      state.reviewStatus = "all";
       state.selectedSid = "";
       state.selectedTarget = "";
       state.includeTransitional = false;
@@ -1172,6 +1530,42 @@
     });
 
     document.getElementById("export-csv-btn").addEventListener("click", exportCsv);
+    document.getElementById("random-verify-btn").addEventListener("click", () => {
+      const pool = state.filtered.filter((r) => !state.queue[r.id] && (!communityRecord(r.id) || communityRecord(r.id).n === 0));
+      const source = pool.length ? pool : state.filtered;
+      if (!source.length) return;
+      const pick = source[Math.floor(Math.random() * source.length)];
+      const sorted = [...state.filtered].sort((a, b) => {
+        if (state.sortKey === "yr") return ((a.yr || 0) - (b.yr || 0)) * state.sortDir;
+        const av = String(a[state.sortKey] || "").toLowerCase();
+        const bv = String(b[state.sortKey] || "").toLowerCase();
+        return av < bv ? -state.sortDir : av > bv ? state.sortDir : 0;
+      });
+      const idx = sorted.findIndex((r) => r.id === pick.id);
+      if (idx >= 0) {
+        state.page = Math.floor(idx / PAGE_SIZE) + 1;
+        state.expandedId = pick.id;
+        renderLedger();
+        const rowEl = document.querySelector(`tr.row-item[data-id="${CSS.escape(pick.id)}"]`);
+        if (rowEl) rowEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+
+    const queueToggle = document.getElementById("queue-toggle");
+    const queueDrawer = document.getElementById("queue-drawer");
+    const setDrawer = (open) => {
+      queueDrawer.hidden = !open;
+      queueToggle.setAttribute("aria-expanded", String(open));
+    };
+    queueToggle.addEventListener("click", () => setDrawer(queueDrawer.hidden));
+    document.getElementById("queue-close").addEventListener("click", () => setDrawer(false));
+    document.getElementById("queue-download").addEventListener("click", downloadQueuePack);
+    document.getElementById("queue-clear").addEventListener("click", () => {
+      state.queue = {};
+      saveQueue();
+      renderQueueDrawer();
+      refreshView();
+    });
     document.getElementById("prev-page").addEventListener("click", () => {
       if (state.page > 1) {
         state.page -= 1;
@@ -1201,7 +1595,14 @@
       refreshView();
     });
 
+    loadQueue();
+    renderQueueDrawer();
     state.summary = await fetchJson("summary.json");
+    try {
+      state.community = await fetchJson("community.json");
+    } catch {
+      state.community = { records: {}, generated_from: {}, disclaimer: "" };
+    }
     renderHeaderStats();
     await refreshView();
   }

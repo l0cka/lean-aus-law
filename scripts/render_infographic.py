@@ -697,8 +697,8 @@ def render_infographic(root: Path, out_path: Path) -> Path:
     )
 
     headline_max_w = stamp_x - MARGIN_X - 36
-    title_text = "Australian Federal Law, Formally Verified."
-    title_font = fonts.fit(draw, title_text, "serif_bold", 54, headline_max_w)
+    title_text = "Commonwealth Legislation: Structural & Definition Audit"
+    title_font = fonts.fit(draw, title_text, "serif_bold", 50, headline_max_w)
     draw_text_aligned(draw, title_text, title_font, INK, MARGIN_X, 134, align="left")
 
     provs_m = data["active_provisions"] / 1_000_000.0
